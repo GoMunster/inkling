@@ -43,8 +43,8 @@ function updateStats() {
       ? fmt(Math.max(0, stageAt(st + 1) - m.pet.total)) +
           ' words until ' +
           m.pet.name +
-          ' becomes a ' +
-          nx.n +
+          ' becomes ' +
+          aName(nx.n) +
           ' (' +
           Math.round(STAGE_FR[st + 1] * 100) +
           '% of your ' +

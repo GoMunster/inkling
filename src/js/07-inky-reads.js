@@ -953,6 +953,15 @@ function renderDen(el) {
     '</div></section></div>';
   el.onclick = e => {
     if (e.target.closest('#lifeRetire')) return lifeRetire();
+    const lm = e.target.closest('[data-lmode]');
+    if (lm) {
+      lifeMode(lm.dataset.lmode);
+      return renderDen(el);
+    }
+    if (e.target.closest('#lifeRest')) {
+      lifeRest(!life().rest);
+      return renderDen(el);
+    }
     const w = e.target.closest('[data-wear]'),
       c = e.target.closest('[data-color]'),
       t = e.target.closest('[data-talk]');

@@ -268,7 +268,7 @@ async function deskBoot() {
       DESK.setPrefs({ lastVersion: pf.version });
     }
   } catch (e) {}
-  startTour();
+  firstRun();
 }
 // The update bar: a new version is downloading, ready, or available to download.
 function showUpdate(st) {

@@ -248,7 +248,7 @@ function init() {
   else {
     setStatus('local');
     connectDb(!!local);
-    setTimeout(() => startTour(), 700);
+    setTimeout(() => firstRun(), 700);
   }
 }
 init();

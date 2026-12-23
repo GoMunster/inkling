@@ -33,6 +33,10 @@ async function launch(home) {
   await win.waitForSelector('#pjBtn');
   await win.waitForTimeout(800);
   await win.evaluate(() => {
+    const f = document.querySelector('.fr-dlg [data-fr=""]'); // first run: keep the usual setup
+    if (f) f.click();
+  });
+  await win.evaluate(() => {
     const b = document.querySelector('#tour [data-t="end"]');
     if (b) b.click();
   });

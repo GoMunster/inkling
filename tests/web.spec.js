@@ -151,9 +151,18 @@ test('settings change the look and are remembered', async ({ page }) => {
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('.sheet')).maxWidth)).toBe('980px');
 });
 
-test('the tour shows once, and can be replayed', async ({ page }) => {
+test('the first run asks how you work, sets up the screen, then the tour shows once and can be replayed', async ({
+  page
+}) => {
   await openApp(page, { tour: true });
+  await expect(page.locator('.fr-dlg')).toBeVisible();
+  await page.click('.fr-dlg [data-fr="write"]');
   await expect(page.locator('#tour')).toBeVisible();
+  await expect(page.locator('#tour')).toContainText('1 of 3');
+  const p = await waitSaved(page, p => p.meta.secs && p.meta.secs.ol === false);
+  expect(p.meta.secs).toMatchObject({ nt: false, tl: false, place: false });
+  expect(p.meta.layout.hide.hint).toBe(true); // the calm layout
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('inkling:look')).petTalk)).toBe('quiet');
   await page.click('#tour [data-t="end"]');
   await page.reload();
   await page.waitForSelector('#ed');
@@ -161,7 +170,18 @@ test('the tour shows once, and can be replayed', async ({ page }) => {
   await expect(page.locator('#tour')).toHaveCount(0);
   await page.click('#menuBtn');
   await page.click('[data-m="tour"]');
-  await expect(page.locator('#tour')).toContainText('Welcome');
+  await expect(page.locator('#tour')).toContainText('Your book');
+  await expect(page.locator('.fr-dlg')).toHaveCount(0);
+});
+
+test('an empty binder section says what it is for and can be hidden from there', async ({ page }) => {
+  await openApp(page, { project: lifeProject(undefined) });
+  const hide = page.locator('#binder [data-a="hidesec"][data-k="place"]');
+  await expect(hide.locator('..')).toContainText('Where your story happens');
+  await expect(page.locator('#binder [data-a="hidesec"][data-k="char"]')).toHaveCount(0); // characters always stay
+  await hide.click();
+  await expect(page.locator('#binder [data-t="place"]')).toHaveCount(0);
+  await waitSaved(page, p => p.meta.secs && p.meta.secs.place === false);
 });
 
 test("the word history chart and table show today's words", async ({ page }) => {
@@ -541,7 +561,9 @@ test('Inky runs away after 30 days alone, leaving a note, a new egg and a place 
     meter: { ink: 50, joy: 50, foc: 50 },
     hist: [['scribble', Date.now() - 40 * 864e5]]
   };
-  await openApp(page, { project: lifeProject(life, { [dayKey(-35)]: 500 }) });
+  const proj = lifeProject(life, { [dayKey(-35)]: 500 });
+  proj.meta.pet.mode = 'classic';
+  await openApp(page, { project: proj });
   await expect(page.locator('.ask h2')).toHaveText('Inky left a note');
   await expect(page.locator('.ask')).toContainText('I waited 35 days');
   await page.click('.ask [data-v="ok"]');
@@ -553,6 +575,56 @@ test('Inky runs away after 30 days alone, leaving a note, a new egg and a place 
   await expect(page.locator('.lf-hall')).toContainText('Inky the Scribble');
   await expect(page.locator('.lf-hall')).toContainText('Ran away');
   await expect(page.locator('.lf-dex .lf-card:not(.unknown)')).toHaveCount(2); // the egg and the Scribble
+});
+
+// A Scribble last looked after 35 days ago.
+const awayLife = () => ({
+  form: 'scribble',
+  gen: 1,
+  born: Date.now() - 60 * 864e5,
+  since: dayKey(-40),
+  last: dayKey(-35),
+  care: dayKey(-35),
+  w: 9000,
+  day: { d: dayKey(-35), w: 0, m: 0, j: 0 },
+  acc: { n: 5, ink: 4, joy: 4, foc: 4 },
+  tot: { n: 20, ink: 12, joy: 12, foc: 12 },
+  meter: { ink: 50, joy: 50, foc: 50 },
+  hist: [['scribble', Date.now() - 40 * 864e5]]
+});
+
+test('gentle Inky (the default) never runs away: it comes back from a trip with a souvenir', async ({ page }) => {
+  const errors = await openApp(page, { project: lifeProject(awayLife(), { [dayKey(-35)]: 500 }) });
+  await expect(page.locator('#bubble')).toContainText('Welcome back');
+  await expect(page.locator('#bubble')).toContainText('went on a trip');
+  await expect(page.locator('.ask')).toHaveCount(0);
+  await expect(page.locator('#lifeBox')).toContainText('Scribble');
+  await expect(page.locator('#lifeBox')).not.toContainText('run away');
+  await expect(page.locator('#petArt .dust')).toHaveCount(0);
+  const p = await waitSaved(
+    page,
+    p => p.meta.pet.life.day.d === p.meta.pet.life.last && p.meta.pet.life.last > p.meta.pet.life.care
+  );
+  expect(p.meta.pet.life.acc.n).toBe(6); // only the writing day was scored, not the 34 days away
+  expect(p.meta.pet.past.length).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a break pauses classic Inky, and the room switches between gentle and classic', async ({ page }) => {
+  const proj = lifeProject(Object.assign(awayLife(), { rest: dayKey(-34) }), { [dayKey(-35)]: 500 });
+  proj.meta.pet.mode = 'classic';
+  await openApp(page, { project: proj });
+  await expect(page.locator('#lifeBox')).toContainText('On a break');
+  await expect(page.locator('.ask')).toHaveCount(0);
+  await page.click('#denBtn');
+  await page.click('#lifeRest');
+  await expect(page.locator('#lifeRest')).toHaveText('Away or revising? Take a break');
+  await expect(page.locator('#lifeBox')).not.toContainText('On a break');
+  let p = await waitSaved(page, p => !p.meta.pet.life.rest);
+  expect(p.meta.pet.life.care).toBe(dayKey()); // classic counts days away again from today
+  await page.click('[data-lmode="gentle"]');
+  p = await waitSaved(page, p => p.meta.pet.mode === 'gentle');
+  await expect(page.locator('[data-lmode="gentle"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('an older project gets an Inky worked out from its writing history, and an adult can retire', async ({ page }) => {

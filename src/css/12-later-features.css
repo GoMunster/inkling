@@ -1970,3 +1970,41 @@ kbd {
   display: block;
   margin-top: 10px;
 }
+
+/* first run: how do you like to work? */
+.pj-dlg.fr-dlg {
+  width: min(540px, 100%);
+}
+.fr-opts {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.fr-opt {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.fr-opt:hover,
+.fr-opt:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft, var(--panel));
+}
+.fr-opt b {
+  font-size: 15px;
+}
+.fr-opt span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.empty-s .lnk {
+  font-size: 12px;
+}

@@ -263,7 +263,7 @@ function curMood() {
     g = S.meta.goal,
     l = S.meta.pet.life;
   if (w >= g) return 'party';
-  if (!w && l && l.form !== 'egg' && lifeAway(l) >= 3) return 'sad'; // lonely after days without words
+  if (!w && l && l.form !== 'egg' && lifeAway(l) >= 3 && lifeStakes(l)) return 'sad'; // classic rules: lonely
   if (w >= g * 0.5) return 'hype';
   if (w > 0) return 'happy';
   return 'sleepy';

@@ -8,15 +8,48 @@
  * typing). The average gives the care grade (great, ok, poor) and the strongest of the three the style (EVOLVE).
  * A great-care adult that reaches the novel length goal becomes the legendary Muse.
  *
- * Neglect shows: Inky turns sad, then dusty, and after LIFE.away days with no writing it leaves a note and runs
- * away; a new egg takes its place. Inkys that ran away or were retired go to the Hall of Fame (meta.pet.past, and
- * across projects in localStorage inkling:hall); every form seen is in the collection (inkling:dex).
+ * How Inky takes time away is the writer's choice (meta.pet.mode). Gentle, the default: days without writing are
+ * not scored, Inky naps or goes on a trip and comes back with a souvenir, and it never leaves. Classic: days away
+ * count against its care, it turns sad, then dusty, and after LIFE.away days with no writing it leaves a note and
+ * runs away; a new egg takes its place. In either mode a break (life.rest, "Away / revising") pauses everything.
+ * Inkys that ran away or were retired go to the Hall of Fame (meta.pet.past, and across projects in localStorage
+ * inkling:hall); every form seen is in the collection (inkling:dex).
  */
 // Hatching, growing and running away: words to hatch, writing days needed in each stage to grow into the next
 // (baby, child, teen), days alone before Inky runs away, minutes of typing that fill Focus.
 const LIFE = { hatch: 100, grow: [0, 2, 5, 10], away: 30, focus: 30 };
 // Life stages, by form.st.
 const LIFE_STAGES = ['Egg', 'Baby', 'Child', 'Teen', 'Adult', 'Legend'];
+// How Inky takes days away: [key, name, what it means].
+const LIFE_MODES = [
+  [
+    'gentle',
+    'Gentle',
+    'Days away never count against Inky. It naps or goes on a trip, and is always here when you come back.'
+  ],
+  [
+    'classic',
+    'Classic',
+    'Tamagotchi rules: days away count, Inky gets sad and dusty, and after 30 days alone it runs away.'
+  ]
+];
+// Where Inky goes on a trip while the writer is away, and what it brings back.
+const TRIPS = [
+  'the Library of Unwritten Books',
+  'the Comma Coast',
+  'Plot Twist Peaks',
+  'the Inkwell Isles',
+  'the Lighthouse of Lost Endings',
+  'the Sea of Semicolons'
+];
+const SOUVENIRS = [
+  'a postcard',
+  'a seashell full of adjectives',
+  'a tiny snow globe',
+  'a pressed flower for your bookmark',
+  'a pebble shaped like a full stop',
+  'a jar of fresh ideas'
+];
 // The default body (the classic Inky drop).
 const BODY = 'M80 24 C112 24 134 52 134 90 C134 124 112 142 80 142 C48 142 26 124 26 90 C26 52 48 24 80 24 Z';
 // Every form Inky can take: name, life stage, how it comes about, a line about it, and its art: s = size, body =
@@ -253,6 +286,7 @@ function lifeNew(gen) {
     acc: careSum(),
     tot: careSum(),
     meter: { ink: 30, joy: 30, foc: 30 },
+    rest: '',
     hist: [['egg', Date.now()]]
   };
 }
@@ -279,6 +313,7 @@ function normLife(l) {
     acc: sum(l.acc),
     tot: sum(l.tot),
     meter: { ink: pct(mt.ink), joy: pct(mt.joy), foc: pct(mt.foc) },
+    rest: /^\d{4}-\d\d-\d\d$/.test(l.rest) ? l.rest : '',
     hist: (Array.isArray(l.hist) ? l.hist : [])
       .filter(h => Array.isArray(h) && FORMS[h[0]])
       .slice(-20)
@@ -307,6 +342,12 @@ function normPast(a) {
 const life = () => S.meta.pet.life || (S.meta.pet.life = lifeNew());
 // Days since Inky was last looked after (words written or a few minutes of typing).
 const lifeAway = l => dayGap((l || life()).care, todayKey());
+// Whether this book's Inky follows the classic rules (days away count, it can run away). Gentle is the default.
+const lifeClassic = () => !!(S && S.meta.pet && S.meta.pet.mode === 'classic');
+// Whether the writer is on a break (Away / revising): nothing counts and nobody leaves.
+const lifeResting = l => !!(l || (S && S.meta.pet && S.meta.pet.life) || {}).rest;
+// Whether being away shows on Inky (sad, dusty, a warning): classic rules and not on a break.
+const lifeStakes = l => lifeClassic() && !lifeResting(l);
 // The care grade for a score sheet: the average day's care across Ink, Joy and Focus.
 function careGrade(s) {
   if (!s.n) return 'ok';
@@ -330,19 +371,24 @@ function lifeRoll(quiet, until) {
       g = Math.max(1, S.meta.goal),
       prev = S.meta.days[dayAdd(d.d, -1)] || 0;
     if (d.w >= g && prev >= g) d.j += 20; // a streak day
-    const sc = { ink: Math.min(1, d.w / g), joy: Math.min(1, d.j / 100), foc: Math.min(1, d.m / LIFE.focus) };
-    if (l.form !== 'egg') {
-      ['ink', 'joy', 'foc'].forEach(x => {
-        l.acc[x] += sc[x];
-        l.tot[x] += sc[x];
-      });
-      l.acc.n++;
-      l.tot.n++;
+    // a day away under gentle rules or on a break is not scored, and the meters keep what they had (words from
+    // another computer on a shared project still count)
+    const away = d.w <= 0 && d.m < 5 && d.j <= 0 && !(S.meta.days[d.d] > 0);
+    if (!away || lifeStakes(l)) {
+      const sc = { ink: Math.min(1, d.w / g), joy: Math.min(1, d.j / 100), foc: Math.min(1, d.m / LIFE.focus) };
+      if (l.form !== 'egg') {
+        ['ink', 'joy', 'foc'].forEach(x => {
+          l.acc[x] += sc[x];
+          l.tot[x] += sc[x];
+        });
+        l.acc.n++;
+        l.tot.n++;
+      }
+      if (d.w > 0 || d.m >= 5) l.days++;
+      l.meter.ink = Math.round(l.meter.ink * 0.45);
+      l.meter.joy = Math.round(l.meter.joy * 0.6);
+      l.meter.foc = Math.round(l.meter.foc * 0.45);
     }
-    if (d.w > 0 || d.m >= 5) l.days++;
-    l.meter.ink = Math.round(l.meter.ink * 0.45);
-    l.meter.joy = Math.round(l.meter.joy * 0.6);
-    l.meter.foc = Math.round(l.meter.foc * 0.45);
     const f = lifeGrow(l, d.d);
     if (f) grown.push(f);
     l.day = { d: dayAdd(d.d, 1), w: 0, m: 0, j: 0 };
@@ -410,6 +456,7 @@ function lifeJoy(pts) {
   const l = life();
   if (l.day.d !== todayKey()) lifeRoll();
   l.day.j += pts;
+  l.care = todayKey(); // a finished session or ticked task is care too, even on a day of revising
   l.meter.joy = Math.min(100, l.meter.joy + pts);
   dirty('meta');
 }
@@ -476,19 +523,38 @@ function lifeOpen() {
   const l = life();
   dexAdd(l.form);
   const away = lifeAway(l);
-  if (l.form !== 'egg' && away >= LIFE.away) {
+  if (l.form !== 'egg' && away >= LIFE.away && lifeStakes(l)) {
     lifeRunAway(away);
     return;
   }
-  const grown = lifeRoll(true);
+  const was = l.day.d,
+    grown = lifeRoll(true),
+    words = fmt(totalWords());
+  if (l.day.d !== was) dirty('meta'); // keep the days just caught up on
   if (grown.length) {
     const f = FORMS[grown[grown.length - 1]];
     say('While you were away, ' + p.name + ' grew into ' + aName(f.n) + '! ' + f.d);
+  } else if (lifeResting(l)) {
+    if (away >= 3) say('Welcome back! ' + p.name + ' is reading in its room until your break is over.');
+  } else if (!lifeClassic()) {
+    if (away >= 7) {
+      const i = (away + l.gen) % TRIPS.length;
+      say(
+        'Welcome back! ' +
+          p.name +
+          ' went on a trip to ' +
+          TRIPS[i] +
+          ' and brought you ' +
+          SOUVENIRS[(away * 7 + l.gen) % SOUVENIRS.length] +
+          '. Your ' +
+          words +
+          ' words are right where you left them.'
+      );
+    } else if (away >= 3) say('Welcome back! ' + p.name + ' had a lovely nap. Your ' + words + ' words are waiting.');
   } else if (away >= 21)
-    say(p.name + ' had packed a little bag. ' + away + ' days is a long time! Write a few words and it will stay.');
-  else if (away >= 7) say(p.name + ' is dusty from waiting ' + away + ' days. A few words would cheer it up.');
-  else if (away >= 3)
-    say(p.name + ' missed you. ' + away + ' days without words is a long time for ' + aName(FORMS[l.form].n) + '.');
+    say('Welcome back! ' + p.name + ' was getting restless after ' + away + ' days. A few words and it will settle.');
+  else if (away >= 7) say(p.name + ' has been waiting ' + away + ' days. A few words would cheer it up.');
+  else if (away >= 3) say('Welcome back! ' + p.name + ' has been watching the door.');
   paintPet(true);
   lifePaint();
 }
@@ -555,6 +621,29 @@ async function lifeRetire() {
   lifePaint();
   renderMain();
   say('A new egg! It hatches after ' + LIFE.hatch + ' words.');
+}
+// Starts or ends a break (Away / revising): while it lasts no day is scored and Inky never leaves.
+function lifeRest(on) {
+  const l = life();
+  if (l.day.d !== todayKey()) lifeRoll(true);
+  l.rest = on ? todayKey() : '';
+  if (!on) l.care = todayKey(); // the classic clock starts again from today
+  dirty('meta');
+  paintPet(true);
+  lifePaint();
+  say(
+    on
+      ? S.meta.pet.name + ' will read in its room until you are back. Nothing counts while you are away.'
+      : 'Welcome back! ' + S.meta.pet.name + ' is ready when you are.'
+  );
+}
+// Chooses gentle or classic rules for this book's Inky.
+function lifeMode(m) {
+  S.meta.pet.mode = m === 'classic' ? 'classic' : 'gentle';
+  if (S.meta.pet.mode === 'classic') life().care = todayKey(); // classic counts days away from now, not before
+  dirty('meta');
+  paintPet(true);
+  lifePaint();
 }
 // Puts this Inky in the Hall of Fame: this book's list and the list across books on this device.
 function hallAdd(how) {
@@ -679,9 +768,16 @@ function lifePaint() {
     '</small></div>' +
     lifeMetersHtml(l) +
     '<small class="lf-next">' +
-    (away >= 7 && f.st > 0
-      ? esc(S.meta.pet.name) + ' has been alone for ' + away + ' days. After ' + LIFE.away + ' it will run away.'
-      : esc(lifeNext(l))) +
+    (lifeResting(l)
+      ? 'On a break. ' + esc(S.meta.pet.name) + ' is reading in its room, and nothing counts until you are back.'
+      : away >= 7 && f.st > 0 && lifeStakes(l)
+        ? esc(S.meta.pet.name) +
+          ' has been alone for ' +
+          away +
+          ' days. After ' +
+          LIFE.away +
+          ' it will run away. Taking a break? Choose Away in the room.'
+        : esc(lifeNext(l))) +
     '</small>';
   if (box.innerHTML !== html) box.innerHTML = html;
 }
@@ -738,11 +834,30 @@ function lifeDenHtml() {
     LIFE.grow[2] +
     ' more, an adult after ' +
     LIFE.grow[3] +
-    ' more. What it grows into depends on its care in each stage: <b>Ink</b> (words against your daily goal), <b>Joy</b> (goals, streaks, finished scenes, ticked tasks, focus sessions) and <b>Focus</b> (minutes spent typing). Days away count too. After ' +
-    LIFE.away +
-    ' days with no writing, ' +
-    esc(p.name) +
-    ' runs away and a new egg appears.</p>' +
+    ' more. What it grows into depends on its care in each stage: <b>Ink</b> (words against your daily goal), <b>Joy</b> (goals, streaks, finished scenes, ticked tasks, focus sessions) and <b>Focus</b> (minutes spent typing).</p>' +
+    '<span class="sec-l">When you are away</span><div class="seg" role="group" aria-label="When you are away">' +
+    LIFE_MODES.map(
+      m =>
+        '<button data-lmode="' +
+        m[0] +
+        '"' +
+        ((p.mode || 'gentle') === m[0] ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') +
+        '>' +
+        m[1] +
+        '</button>'
+    ).join('') +
+    '</div><p class="fine">' +
+    esc(LIFE_MODES.find(m => m[0] === (p.mode || 'gentle'))[2].replace('Inky', p.name)) +
+    '</p><p><button class="btn" id="lifeRest" aria-pressed="' +
+    !!l.rest +
+    '">' +
+    (l.rest ? 'End the break' : 'Away or revising? Take a break') +
+    '</button></p>' +
+    (l.rest
+      ? '<p class="fine">On a break since ' +
+        esc(new Date(l.rest + 'T12:00').toLocaleDateString()) +
+        '. Nothing counts until you end it.</p>'
+      : '') +
     (f.st >= 4
       ? '<p><button class="btn" id="lifeRetire">' +
         ico('spark', 14) +

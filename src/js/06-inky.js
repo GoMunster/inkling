@@ -256,7 +256,7 @@ function petSVG(m, stage, look) {
       .map(k => REACT_ART[k])
       .join('') + (has('umbrella') ? REACT_ART.umbrella : '');
   const sz = A.s || 1,
-    dusty = lf && F.st > 0 && dayGap(lf.care, todayKey()) >= 7;
+    dusty = lf && F.st > 0 && dayGap(lf.care, todayKey()) >= 7 && lifeStakes(lf);
   return (
     '<svg class="petsvg' +
     (has('shiver') ? ' shiver' : '') +
@@ -557,6 +557,7 @@ function normPet(p) {
     got,
     flags: { early: !!(p.flags || {}).early, night: !!(p.flags || {}).night },
     tasks: Math.max(0, Math.round(+p.tasks || 0)),
+    mode: p.mode === 'classic' ? 'classic' : 'gentle',
     life: normLife(p.life),
     past: normPast(p.past),
     rank:

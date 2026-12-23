@@ -61,6 +61,25 @@ function paintBinderSel() {
           .parentElement;
   if (row) row.classList.add('on');
 }
+// What each binder section is for, said once in the section while it is empty.
+const SEC_EMPTY = {
+  ol: 'Plan your story beat by beat, or start from a structure like Save the Cat. Press + to start one.',
+  nt: 'Loose research, ideas and world maps. Press + to add a page, a brainstorm board or a map.',
+  tl: 'See when things happen, in lanes for each character or plot line. Press + to start one.',
+  rm: 'Draw who is connected to whom, and how. Press + to start a map.',
+  ft: 'Families and lineages, laid out for you. Press + to start a tree.',
+  char: 'One page per character. Press +, or select a name in your text.',
+  place: 'Where your story happens. Press +, or select a name in your text.',
+  thing: 'Objects that matter: heirlooms, weapons, letters. Press +, or select a name in your text.',
+  rule: 'How magic, technology or society works in your world. Press + to add a rule.',
+  term: 'Made-up words, with how to say them and what they mean. Press + to add one.'
+};
+// The empty message for a section, with a button to hide it (characters always stay).
+const emptySec = k =>
+  '<div class="empty-s">' +
+  esc(SEC_EMPTY[k] || 'Nothing here yet. Press + to start one.') +
+  (OPT_SECS.includes(k) ? ' <button class="lnk" data-a="hidesec" data-k="' + k + '">Hide this section</button>' : '') +
+  '</div>';
 // Draws the binder: manuscript, planning sections, story pages and Customize binder.
 function renderBinder0() {
   const m = S.meta,
@@ -290,7 +309,7 @@ function renderBinder0() {
       h += docRow('ol', x, 'list', it.filter(i => i.done).length + '/' + it.length);
     });
     h += '</div>';
-    if (!m.ols.length) h += '<div class="empty-s">No outline yet. Press + to start one.</div>';
+    if (!m.ols.length) h += emptySec('ol');
   }
   if (secOn('nt')) h += secHead('nt', m.nts.length, 'addnt');
   if (secOn('nt') && ui.ntAdd)
@@ -314,7 +333,7 @@ function renderBinder0() {
       );
     });
     h += '</div>';
-    if (!m.nts.length) h += '<div class="empty-s">No notes yet. Press + to add a page or a board.</div>';
+    if (!m.nts.length) h += emptySec('nt');
   }
   if (secOn('tl'))
     h +=
@@ -363,7 +382,7 @@ function renderBinder0() {
         '</button></span></div>';
     });
     h += '</div>';
-    if (!m.tls.length) h += '<div class="empty-s">No timelines yet. Press + to start one.</div>';
+    if (!m.tls.length) h += emptySec('tl');
   }
   [
     ['rm', 'web', x => S.rm[x.id].edges.length],
@@ -378,7 +397,7 @@ function renderBinder0() {
         h += docRow(k, x, r[1], r[2](x));
       });
       h += '</div>';
-      if (!m[k + 's'].length) h += '<div class="empty-s">Nothing here yet. Press + to start one.</div>';
+      if (!m[k + 's'].length) h += emptySec(k);
     }
   });
   const mc = mentionCounts();
@@ -441,7 +460,7 @@ function renderBinder0() {
           (cf === 'en' + e.id ? 'Delete?' : ico('trash', 14)) +
           '</button></span></div>';
       });
-      if (!list.length) h += '<div class="empty-s">None yet. Press + or select a name in your text.</div>';
+      if (!list.length) h += emptySec(t);
     }
   });
   const nTr = Object.keys(S.tr || {}).length;
@@ -637,6 +656,11 @@ function bindBinder() {
     } else if (a === 'addnt-page' || a === 'addnt-board' || a === 'addnt-map') {
       ui.ntAdd = false;
       addDocItem('nt', a.slice(6));
+    } else if (a === 'hidesec') {
+      S.meta.secs[b.dataset.k] = false;
+      dirty('meta');
+      renderBinder();
+      toast(LP(b.dataset.k) + ' hidden. Bring it back under Customize binder.', { plain: true });
     } else if (a === 'bcfg') {
       ui.binderCfg = !ui.binderCfg;
       renderBinder();

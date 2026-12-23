@@ -1,21 +1,104 @@
 /*
- * 28-tour-todo.js: The first-run tour and today's to-do list
+ * 28-tour-todo.js: The first-run question, the tour and today's to-do list
  *
- * The tour: a few coach marks pointing at the main parts of the screen, shown once per device. The to-do list
+ * First run: a question about how the writer likes to work (WORK_STYLES, workStyle()) sets up the screen, then the
+ * tour: three coach marks pointing at the main parts of the screen, shown once per device. The to-do list
  * (meta.todo, personal): tasks for today in the Inkling panel. Some tick themselves (reach the daily goal, finish a
  * focus sprint, mark a scene Final); unfinished tasks carry over to the next day.
  */
+// The first time Inkling opens on a device it asks how the writer likes to work, sets up the screen to match, and
+// then shows the short tour. [key, name, what it sets up, {lo: layout preset, secs: binder sections on, talk: Inky}].
+const WORK_STYLES = [
+  [
+    'write',
+    'Just let me write',
+    'A quiet page with your chapters, scenes and characters. Everything else waits until you want it.',
+    { lo: 'calm', secs: [], talk: 'quiet' }
+  ],
+  [
+    'plan',
+    'I like to plan first',
+    'Outlines, timelines, notes, places and things are ready, beside your chapters and scenes.',
+    { lo: 'standard', secs: ['ol', 'nt', 'tl', 'place', 'thing'] }
+  ],
+  [
+    'publish',
+    'I have a draft to publish',
+    'Bring in your Word file, then format the ebook and print book.',
+    { lo: 'calm', secs: ['place', 'thing'], view: 'book' }
+  ]
+];
+// Asks how the writer likes to work (once per device, before the tour). Resolves when it is answered or skipped.
+function firstRun() {
+  try {
+    if (localStorage.getItem('inkling:tour')) return;
+  } catch (e) {
+    return;
+  }
+  const ov = document.createElement('div');
+  ov.className = 'pj-ov ask-ov';
+  ov.innerHTML =
+    '<div class="pj-dlg ask fr-dlg" role="dialog" aria-modal="true" aria-labelledby="frH"><h2 id="frH">Welcome to Inkling</h2>' +
+    '<p>How do you like to work? This only sets up what shows on screen; every tool stays one click away.</p>' +
+    '<div class="fr-opts">' +
+    WORK_STYLES.map(
+      w =>
+        '<button class="fr-opt" data-fr="' + w[0] + '"><b>' + esc(w[1]) + '</b><span>' + esc(w[2]) + '</span></button>'
+    ).join('') +
+    '</div><div class="ask-btns"><button class="btn" data-fr="">Skip, keep the usual setup</button></div></div>';
+  document.body.append(ov);
+  $('.fr-opt', ov).focus();
+  const done = k => {
+    ov.remove();
+    try {
+      localStorage.setItem('inkling:tour', '1');
+    } catch (e) {}
+    if (k) workStyle(k);
+    startTour(true);
+  };
+  ov.addEventListener('click', e => {
+    const b = e.target.closest('[data-fr]');
+    if (b) done(b.dataset.fr);
+  });
+  ov.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      done('');
+    }
+  });
+}
+// Sets up the screen for a way of working (a WORK_STYLES key): layout, binder sections, how much Inky talks. The
+// layout also becomes this device's start for new projects.
+function workStyle(k) {
+  const w = (WORK_STYLES.find(x => x[0] === k) || [])[3];
+  if (!w) return;
+  const L = S.meta.layout;
+  L.hide = {};
+  LO_PRESETS[w.lo][1].forEach(x => {
+    L.hide[x] = true;
+  });
+  OPT_SECS.forEach(x => {
+    S.meta.secs[x] = w.secs.includes(x);
+  });
+  LOOK.layoutDef = clone(L);
+  if (w.talk) LOOK.petTalk = w.talk;
+  saveLook();
+  dirty('meta');
+  applyLayout();
+  renderAll();
+  if (w.view) {
+    go({ k: w.view });
+    toast('Have your book in Word? Bring it in, then set up your book here.', {
+      act: ['Import from Word', () => docxPick()]
+    });
+  }
+}
 // A few coach marks, shown once per device (localStorage 'inkling:tour'); Show the tour replays them.
 const TOUR = [
   [
-    null,
-    'Welcome to Inkling',
-    'A place to write your novel and keep track of everything in it. This takes a few seconds; you can replay it from the menu any time.'
-  ],
-  [
     '#binder',
     'Your book',
-    'Chapters and scenes live here, with pages for your characters, places and things, plus timelines, outlines and notes. Choose which sections you use at the bottom of this list.'
+    'Chapters and scenes live here, with pages for your characters. Turn on outlines, timelines, maps and more under Customize binder at the bottom.'
   ],
   [
     '#main',
@@ -23,19 +106,9 @@ const TOUR = [
     'Open a scene and write. Names that have a page link themselves, so you can jump to a character’s notes mid-sentence.'
   ],
   [
-    '#insp',
-    'Your writing pet',
-    'It grows with every new word you write. The focus timer is here too, and it records each writing session.'
-  ],
-  [
-    '#goalChip',
-    'Daily goal',
-    'Your words today against your daily goal. You can change the goal in the panel under your pet.'
-  ],
-  [
     '#menuBtn',
     'Everything else',
-    'Export to Word, PDF or EPUB, find and replace, settings, writing history and backups.'
+    'Book formatting and export, find and replace, settings and backups. Press Ctrl+K to search your whole book.'
   ]
 ];
 // Starts the tour (once per device unless force).

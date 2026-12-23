@@ -95,14 +95,16 @@ The full plan, KDP requirements and best practices are in [PUBLISHING-PLAN.md](P
 
 ## Easier to learn
 
-- [ ] First-launch choice: "Just let me write" / "A bit of planning" / "Everything"
+- [x] First-launch choice: "Just let me write" / "I like to plan first" / "I have a draft to publish" / "Show me everything"
 - [ ] Fewer tools on by default, with "Add more tools" in the binder
 - [ ] Tidier toolbar with a "⋯ More" button; grouped ⋯ menu
 - [ ] Inky tips, one at a time, when relevant
 - [ ] Searchable Help page behind a "?" button
 - [ ] Mini tours for timelines, maps, trees, outlines and the planner
-- [ ] Shorter, rewritten main tour
-- [ ] Empty screens that explain themselves
+- [x] Shorter, rewritten main tour (three steps)
+- [x] Empty binder sections that explain themselves, with Hide this section
+- [ ] Empty screens that explain themselves (views: corkboard, timelines, maps, story insights)
+- [ ] A sample book to explore from the first screen
 - [ ] Consistent tooltips and names
 - [ ] "What's new" card after each update
 
@@ -117,6 +119,7 @@ The full plan, KDP requirements and best practices are in [PUBLISHING-PLAN.md](P
 - [ ] Cursor colour, thickness and block style
 - [ ] Custom keyboard shortcuts
 - [ ] Rest days that keep your streak; weekly goal option
+- [x] Gentle Inky by default (naps and trips, never runs away), Classic as a choice, and an Away or revising break
 - [ ] Writing reminders (desktop notifications)
 - [ ] Snapshot frequency
 - [ ] Quote, dash and date styles
