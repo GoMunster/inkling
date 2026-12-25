@@ -1171,10 +1171,11 @@ test('Trash: deleted things can be undone, restored with their snapshots and lin
   const errors = await openApp(page);
   const sid = await page.locator('.sc-btn >> nth=1').getAttribute('data-id');
   const title = (await page.locator('.sc-btn').nth(1).locator('.t').textContent()).trim();
-  // delete buttons ask "Delete?" first (for about 3 seconds): wait for that, then confirm
+  // delete buttons ask "Delete?" first (for about 3 seconds): wait for that, then confirm. No force: the button grows
+  // into "Delete?", so let Playwright wait until it is stable and nothing covers it before clicking.
   const del = async sel => {
-    await page.click(sel, { force: true });
-    await page.click(sel + '.on', { force: true });
+    await page.click(sel);
+    await page.click(sel + '.on');
   };
   await del('[data-a="delsc"][data-id="' + sid + '"]');
   await expect(page.locator('.sc-btn[data-id="' + sid + '"]')).toHaveCount(0);
@@ -1187,6 +1188,7 @@ test('Trash: deleted things can be undone, restored with their snapshots and lin
   await page.click('#snForm button');
   await expect(page.locator('.sn-it').first()).toContainText('Keep me');
   await del('[data-a="delsc"][data-id="' + sid + '"]');
+  await expect(page.locator('.sc-btn[data-id="' + sid + '"]')).toHaveCount(0);
   let p = await waitSaved(page, p => p.tr && Object.values(p.tr).some(x => x.kind === 'scene') && !p.sc[sid]);
   expect(Object.values(p.sn).some(x => x.scene === sid)).toBe(false);
   await page.click('[data-a="trash"]');
