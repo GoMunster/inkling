@@ -249,7 +249,7 @@ test('the sharing guide opens from the menu, and says sharing needs the desktop 
   expect(errors).toEqual([]);
 });
 
-test('Inky earns things, wears them, and notices new characters', async ({ page }) => {
+test('Inky earns things and notices new characters; the wardrobe waits for pixel art', async ({ page }) => {
   const errors = await openApp(page);
   await page.fill('#goalIn', '50');
   await page.press('#goalIn', 'Tab');
@@ -261,12 +261,9 @@ test('Inky earns things, wears them, and notices new characters', async ({ page 
   await expect(page.locator('#bubble')).toContainText(/character|Someone new/);
   await page.click('#denBtn');
   await expect(page.locator('.ach-card.got')).toContainText(['Goal getter']);
-  await expect(page.locator('[data-wear="neck"][data-v="scarf"]')).toBeDisabled();
-  await page.click('[data-wear="head"][data-v="beret"]');
-  await page.click('[data-color="plum"]');
-  await expect(page.locator('#petArt .beret').first()).toBeAttached();
-  expect(await page.locator('#petArt svg').getAttribute('style')).toContain('--pet:');
-  const p = await waitSaved(page, p => p.meta.pet.wear.head === 'beret' && p.meta.pet.color === 'plum');
+  await expect(page.locator('[data-wear], [data-color]')).toHaveCount(0); // no pixel accessories or colours drawn yet
+  await expect(page.locator('#petArt svg.pix')).toHaveCount(1);
+  const p = await waitSaved(page, p => p.meta.pet.got.goal1 > 0);
   expect(p.meta.pet.got.goal1).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
@@ -508,8 +505,6 @@ test('Inky hatches from an egg after the first 100 words', async ({ page }) => {
 test('pixel art: Watch it hatch previews the hatching and the idle Droplet without changing Inky', async ({ page }) => {
   const errors = await openApp(page, { project: lifeProject(undefined) });
   await page.click('#denBtn');
-  await expect(page.locator('#pixDemo')).toHaveCount(0); // only with pixel art
-  await page.click('[data-pix="pixel"]');
   await expect(page.locator('.den-pet svg.pix[data-px="egg0"]')).toHaveCount(1);
   await page.click('#pixDemo');
   await expect(page.locator('#pixDemo')).toHaveText('Stop the preview');
@@ -522,23 +517,18 @@ test('pixel art: Watch it hatch previews the hatching and the idle Droplet witho
   await expect(page.locator('#petArt svg.pix[data-px="egg0"]')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
-test("pixel art: the room switches Inky to the writer's pixel egg, which cracks and hatches frame by frame", async ({
-  page
-}) => {
+test("pixel art: Inky is the writer's pixel egg, which cracks and hatches frame by frame", async ({ page }) => {
   const errors = await openApp(page, { project: lifeProject(undefined) });
-  await expect(page.locator('#petArt svg.egg:not(.pix)')).toHaveCount(1);
-  await page.click('#denBtn');
-  await page.click('[data-pix="pixel"]');
-  await expect(page.locator('[data-pix="pixel"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#petArt svg.pix image')).toHaveCount(1);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('inkling:look')).pixel)).toBe(true);
+  await expect(page.locator('#petArt svg.pix.egg image')).toHaveCount(1);
+  await expect(page.locator('[data-pix]')).toHaveCount(0); // no Classic choice
   await page.click('.sc-btn');
   await page.click('#ed');
   await page.keyboard.type('word '.repeat(60));
   await expect(page.locator('#petArt svg.pix.wobble[data-px="egg2"]')).toHaveCount(1);
+  await waitSaved(page, p => p.meta.pet.life && p.meta.pet.life.w >= 50);
   await page.reload();
   await page.waitForSelector('#binder .sc-btn');
-  await expect(page.locator('#petArt svg.pix[data-px="egg2"]')).toHaveCount(1); // kept on this device
+  await expect(page.locator('#petArt svg.pix[data-px="egg2"]')).toHaveCount(1); // the crack stage comes back after a reload
   // the egg hatches: the shell breaks, the Droplet climbs out and settles in its pixel form
   await page.click('.sc-btn');
   await page.click('#ed');
@@ -560,7 +550,7 @@ test("pixel art: the room switches Inky to the writer's pixel egg, which cracks 
   );
   expect(seen).toContain('dropBlink');
   await page.click('#denBtn');
-  await expect(page.locator('.lf-dex svg.pix[data-px="drop"]')).toHaveCount(1); // the collection shows it too
+  await expect(page.locator('.lf-dex svg.pix[data-px="drop"]').first()).toBeVisible(); // the collection shows it too
   expect(errors).toEqual([]);
 });
 
@@ -600,7 +590,7 @@ test('a Droplet left alone for most of its days grows into a Smudge', async ({ p
   };
   await openApp(page, { project: lifeProject(life, { [dayKey(-12)]: 40, [dayKey(-1)]: 30 }) });
   await expect(page.locator('#lifeBox')).toContainText('Smudge');
-  await expect(page.locator('#petArt svg.dull')).toHaveCount(1);
+  await expect(page.locator('#petArt svg.pix[data-px="drop"]')).toHaveCount(1); // no Smudge art yet: the Droplet
 });
 
 test('Inky runs away after 30 days alone, leaving a note, a new egg and a place in the Hall of Fame', async ({
@@ -853,7 +843,6 @@ test('Inky reads over your shoulder: where we are, the weather, what happens, an
   const room = page.locator('#petRoom svg');
   await expect(page.locator('#bubble')).toHaveText('Where were we? Mara, at Harrow Point, at night, in the rain.');
   await expect(room).toHaveAttribute('data-read', /night rain sea/);
-  await expect(page.locator('#petArt .umbc')).toHaveCount(1); // an umbrella for the rain
   await page.click('#ed');
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' Then lightning split the sky and thunder shook the windows.');
@@ -863,7 +852,6 @@ test('Inky reads over your shoulder: where we are, the weather, what happens, an
   await expect(page.locator('#bubble')).toHaveText(/scream|jump|Mara, what is it/, { timeout: 15000 });
   await page.keyboard.type(' She held the dead man and wept, so alone now, and her tears would not stop.');
   await expect(page.locator('#petArt svg')).toHaveAttribute('aria-label', /sad/);
-  await expect(page.locator('#petArt .tis')).toHaveCount(1); // a tissue
   await page.keyboard.type(' Mara narrowed her blue eyes.');
   await expect(page.locator('#bubble')).toHaveText(/Mara’s (eyes were|page says) green/, { timeout: 20000 });
   // switched off: the room is just the room again

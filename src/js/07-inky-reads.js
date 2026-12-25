@@ -575,8 +575,7 @@ function paintPet(force) {
       '|' +
       (r ? [r.weather, r.time, r.place, r.mood].join(',') : '') +
       '|' +
-      grow +
-      pixOn();
+      grow;
   if (!force && sig === ui.petSig) return;
   ui.petSig = sig;
   const art = $('#petArt');
@@ -860,22 +859,6 @@ function renderDen(el) {
     '</b><span>days at goal</span></div><div class="ss-tile"><b class="mono">' +
     st.sprints +
     '</b><span>sprints</span></div></div>' +
-    '<span class="sec-l">Colour</span><div class="swatches">' +
-    PET_COLORS.map(
-      c =>
-        '<button class="sw' +
-        (p.color === c[0] ? ' on' : '') +
-        '" data-color="' +
-        c[0] +
-        '" aria-label="' +
-        c[1] +
-        '" title="' +
-        c[1] +
-        '"' +
-        (c[2] ? ' style="--c:' + c[2][0] + '"' : '') +
-        '></button>'
-    ).join('') +
-    '</div>' +
     '<span class="sec-l">How chatty</span><div class="seg">' +
     [
       ['chatty', 'Chatty'],
@@ -897,39 +880,18 @@ function renderDen(el) {
     '<label class="ck"><input type="checkbox" id="denConf"' +
     (LOOK.confetti !== false ? ' checked' : '') +
     '>Confetti for big moments</label>' +
-    '<span class="sec-l">How ' +
+    '<span class="sec-l">Pixel art</span><p class="fine">Drawn so far: ' +
+    Object.keys(PIXEL)
+      .map(f => FORMS[f].n.toLowerCase())
+      .join(', ') +
+    '. Until a form has its own art, ' +
     esc(p.name) +
-    ' looks</span><div class="seg" role="group" aria-label="How Inky looks">' +
-    [
-      ['classic', 'Classic'],
-      ['pixel', 'Pixel art']
-    ]
-      .map(
-        o =>
-          '<button data-pix="' +
-          o[0] +
-          '" aria-pressed="' +
-          ((o[0] === 'pixel') === pixOn()) +
-          '"' +
-          ((o[0] === 'pixel') === pixOn() ? ' class="on"' : '') +
-          '>' +
-          o[1] +
-          '</button>'
-      )
-      .join('') +
-    '</div>' +
-    (pixOn()
-      ? '<p class="fine">Pixel art so far: ' +
-        Object.keys(PIXEL)
-          .map(f => FORMS[f].n.toLowerCase())
-          .join(', ') +
-        '. Forms without pixel art yet keep the classic drawing.</p>' +
-        '<button class="btn" id="pixDemo">' +
-        (ui.pxDemo ? 'Stop the preview' : 'Watch it hatch') +
-        '</button><p class="fine">A preview of the hatching and the Droplet resting, for a minute. ' +
-        esc(p.name) +
-        '’s real egg and progress don’t change.</p>'
-      : '') +
+    ' looks like the Droplet.</p>' +
+    '<button class="btn" id="pixDemo">' +
+    (ui.pxDemo ? 'Stop the preview' : 'Watch it hatch') +
+    '</button><p class="fine">A preview of the hatching and the Droplet resting, for a minute. ' +
+    esc(p.name) +
+    '’s real egg and progress don’t change.</p>' +
     '<label class="ck"><input type="checkbox" id="denPeek"' +
     (LOOK.peek !== false ? ' checked' : '') +
     '>Reads over your shoulder</label>' +
@@ -951,24 +913,26 @@ function renderDen(el) {
     (DESK ? 'computer' : 'browser') +
     '.</p></div></section>' +
     lifeDenHtml() +
-    '<section class="pf"><h2>Wardrobe</h2><p class="fine">“Auto” follows ' +
-    esc(p.name) +
-    '’s rank. Earn more by writing.</p>' +
-    slots
-      .map(([k, label]) => {
-        const ids = Object.keys(PET_ITEMS).filter(id => PET_ITEMS[id][0] === k);
-        return (
-          '<div class="wd-row"><span class="sec-l">' +
-          label +
-          '</span><div class="wd-opts">' +
-          opt(k, 'auto', 'Auto', true) +
-          opt(k, 'none', 'None', true) +
-          ids.map(id => opt(k, id, PET_ITEMS[id][1], unlockedItem(id), hintFor(id))).join('') +
-          '</div></div>'
-        );
-      })
-      .join('') +
-    '</section>' +
+    (Object.keys(PIX_WEAR).length
+      ? '<section class="pf"><h2>Wardrobe</h2><p class="fine">“Auto” follows ' +
+        esc(p.name) +
+        '’s rank. Earn more by writing.</p>' +
+        slots
+          .map(([k, label]) => {
+            const ids = Object.keys(PET_ITEMS).filter(id => PET_ITEMS[id][0] === k);
+            return (
+              '<div class="wd-row"><span class="sec-l">' +
+              label +
+              '</span><div class="wd-opts">' +
+              opt(k, 'auto', 'Auto', true) +
+              opt(k, 'none', 'None', true) +
+              ids.map(id => opt(k, id, PET_ITEMS[id][1], unlockedItem(id), hintFor(id))).join('') +
+              '</div></div>'
+            );
+          })
+          .join('') +
+        '</section>'
+      : '') +
     '<section class="pf"><h2>Achievements</h2><p class="fine">' +
     ACH.filter(a => p.got[a[0]]).length +
     ' of ' +
@@ -1005,14 +969,6 @@ function renderDen(el) {
       pixDemo(!ui.pxDemo);
       if (ui.pxDemo) (el.querySelector('.den-stage') || el).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
-    }
-    const px = e.target.closest('[data-pix]');
-    if (px) {
-      if (px.dataset.pix !== 'pixel') pixDemo(false);
-      LOOK.pixel = px.dataset.pix === 'pixel';
-      saveLook();
-      paintPet(true);
-      return renderDen(el);
     }
     const lm = e.target.closest('[data-lmode]');
     if (lm) {

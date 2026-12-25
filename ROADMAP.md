@@ -126,7 +126,7 @@ The full plan, KDP requirements and best practices are in [PUBLISHING-PLAN.md](P
 
 ## Inky and fun
 
-- [ ] Pixel Inky from your Aseprite art ("Classic or Pixel" choice; started: the switch and the egg, more forms as the art arrives)
+- [ ] Pixel Inky from your Aseprite art (pixel art only now; drawn: egg, hatching, Droplet; still to draw: 17 forms, faces, props, things to wear)
 - [ ] Choice of pet species
 - [ ] Inky's weekly diary
 - [ ] Seasons and holidays in Inky's room

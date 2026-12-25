@@ -1,29 +1,17 @@
 /*
  * 06-inky.js: Inky, the writing pet: drawing, talking, cheering, rewards and the room
  *
- * petSVG() draws Inky as inline SVG for any mood, rank and outfit. say(), toast() and cheer() let Inky talk (Settings
+ * petSVG() draws Inky from the writer's pixel art (06-pixel.js). say(), toast() and cheer() let Inky talk (Settings
  * in the room decide how chatty). credit() is where every new word lands: it adds to today's count and Inky's total,
  * the running focus session and the to-do list, and triggers cheers, confetti and rank-ups.
  *
- * The second half is what Inky earns: colours, things to wear (PET_ITEMS, PET_ART), achievements (ACH, checked by
+ * The second half is what Inky earns: things to wear (PET_ITEMS; not drawn until there is pixel art for them, see
+ * PIX_WEAR), achievements (ACH, checked by
  * checkAch), and the room behind Inky (roomSVG), whose window follows the time of day.
  */
-// Inky's arm shapes (SVG paths, left and right) for each mood.
-const PET_ARMS = {
-  sleepy: ['M34 108 q-10 8 -8 22', 'M126 108 q10 8 8 22'],
-  happy: ['M34 106 q-14 2 -16 16', 'M126 106 q14 2 16 16'],
-  hype: ['M34 102 q-18 -6 -18 -28', 'M126 106 q14 2 16 16'],
-  party: ['M34 100 q-20 -8 -18 -32', 'M126 100 q20 -8 18 -32'],
-  scared: ['M34 104 q-4 -16 12 -22', 'M126 104 q4 -16 -12 -22'],
-  tense: ['M34 106 q10 12 26 10', 'M126 106 q-10 12 -26 10'],
-  sad: ['M34 110 q-6 12 -2 26', 'M126 110 q6 12 2 26'],
-  love: ['M34 106 q12 14 32 8', 'M126 106 q-12 14 -32 8'],
-  angry: ['M34 104 q-16 4 -14 20', 'M126 104 q16 4 14 20'],
-  curious: ['M34 108 q-10 8 -8 22', 'M126 106 q-2 10 -24 8'],
-  glee: ['M34 102 q-18 -6 -18 -28', 'M126 102 q18 -6 18 -28'],
-  laugh: ['M34 106 q8 16 28 14', 'M126 106 q-8 16 -28 14'],
-  cozy: ['M34 108 q-10 8 -8 22', 'M126 108 q10 8 8 22']
-};
+// Things Inky holds or shows while reading over your shoulder (look.react): right hand, left hand, or floating.
+const REACT_R = ['umbrella', 'popcorn', 'magnifier', 'wand'],
+  REACT_L = ['tissue', 'cookie', 'letter', 'cake'];
 // Words for each mood, used in the pet's description for screen readers.
 const PET_FEEL = {
   sleepy: 'sleepy',
@@ -41,303 +29,15 @@ const PET_FEEL = {
   cozy: 'cosy'
 };
 // Things Inky holds or shows while reading over your shoulder (look.react): right hand, left hand, or floating.
-const REACT_R = ['umbrella', 'popcorn', 'magnifier', 'wand'],
-  REACT_L = ['tissue', 'cookie', 'letter', 'cake'];
-// Things Inky can hold or show while reading (an umbrella, popcorn, a tissue…), as SVG.
-const REACT_ART = {
-  tissue:
-    '<g class="pr"><path class="tis" d="M10 116 q6 -10 13 -4 q7 -7 13 2 l-3 18 h-20z"/><path class="tis2" d="M16 112 q4 -8 8 -2"/></g>',
-  cookie:
-    '<g class="pr"><circle class="ckie" cx="22" cy="122" r="11"/><circle class="ckc" cx="18" cy="118" r="2"/><circle class="ckc" cx="26" cy="121" r="2"/><circle class="ckc" cx="21" cy="127" r="2"/></g>',
-  cake: '<g class="pr"><rect class="ckie" x="8" y="114" width="28" height="18" rx="3"/><rect class="icing" x="8" y="114" width="28" height="6" rx="3"/><path class="candle" d="M22 114 v-10"/><path class="flame" d="M22 103 q-3 -4 0 -8 q3 4 0 8z"/></g>',
-  letter:
-    '<g class="pr"><rect class="env" x="6" y="112" width="32" height="22" rx="2"/><path class="envf" d="M6 112 l16 12 l16 -12"/></g>',
-  popcorn:
-    '<g class="pr"><path class="pcb" d="M122 114 h30 l-4 30 h-22z"/><path class="pcs" d="M131 114 l2 30 M142 114 l-1 30"/><circle class="pck" cx="127" cy="112" r="5"/><circle class="pck" cx="136" cy="109" r="5.5"/><circle class="pck" cx="146" cy="112" r="5"/><circle class="pck" cx="141" cy="104" r="4"/></g>',
-  magnifier: '<g class="pr"><path class="mgh" d="M140 71 L135 86"/><circle class="mgl" cx="148" cy="62" r="12"/></g>',
-  wand: '<g class="pr"><path class="wnd" d="M142 82 L156 54"/><path class="wst" d="M156 39 l3 7 7 1 -5 5 1 7 -6 -3 -6 3 1 -7 -5 -5 7 -1z"/></g>',
-  umbrella:
-    '<g class="pr" transform="rotate(-18 140 100)"><path class="umbs" d="M140 -4 V100 q0 8 -7 8"/><path class="umbc" d="M88 -4 Q140 -58 192 -4 Q179 -12 166 -4 Q153 -12 140 -4 Q127 -12 114 -4 Q101 -12 88 -4Z"/></g>',
-  hearts:
-    '<g class="hearts"><path class="hrt" d="M26 46 l-7 -7 a4 4 0 0 1 7 -4.5 a4 4 0 0 1 7 4.5z"/><path class="hrt" d="M138 34 l-9 -9 a5 5 0 0 1 9 -6 a5 5 0 0 1 9 6z"/></g>',
-  sweat: '<path class="sweat" d="M128 58 q7 11 0 15 q-7 -4 0 -15z"/>',
-  excl: '<text class="mark" x="14" y="48">!</text>',
-  qmark: '<text class="mark" x="10" y="48">?</text>'
-};
-// Draws Inky as SVG: m is the mood (face and arms), stage the rank (which brings its own accessories), look the
-// colour, what Inky wears and its form (look.form, or look.life.form; FORMS), from meta.pet unless given. During the
-// room's hatching preview (ui.pxDemo) the live Inky is shown as the Droplet.
+// Draws Inky from the writer's pixel art (06-pixel.js): look gives the form (look.form, or look.life.form; FORMS),
+// from meta.pet unless given; m is the mood (read out by screen readers, PET_FEEL), stage the rank (not drawn yet). During the room's
+// hatching preview (ui.pxDemo) the live Inky is shown as the Droplet.
 function petSVG(m, stage, look) {
   look = look || (S && S.meta && S.meta.pet) || {};
   const lf = look.life,
-    fid = look.form || (ui.pxDemo && pixOn() ? 'drop' : '') || (lf && lf.form) || 'blotling',
-    F = FORMS[fid] || FORMS.blotling,
-    A = F.art || {};
-  if (fid === 'egg') return eggSVG(look, lf);
-  if (pixFor(fid)) return pixFormSVG(fid, !look.form);
-  const wear = look.wear || {},
-    slot = k => (wear[k] && wear[k] !== 'auto' ? wear[k] : F.st < 2 ? 'none' : 'auto');
-  const rx = look.react || [],
-    has = k => rx.includes(k),
-    busyR = REACT_R.some(has),
-    busyL = REACT_L.some(has);
-  const arms = (PET_ARMS[m] || PET_ARMS.happy).slice();
-  if (busyL) arms[0] = 'M34 108 q-8 4 -12 12';
-  if (has('umbrella')) arms[1] = 'M126 104 q8 -2 14 -4';
-  else if (has('popcorn')) arms[1] = 'M126 108 q10 4 8 14';
-  else if (has('magnifier')) arms[1] = 'M126 104 q12 -6 12 -20';
-  else if (has('wand')) arms[1] = 'M126 102 q14 -6 16 -22';
-  const pomL =
-    m === 'hype' || m === 'party'
-      ? '<g class="pomg"><circle class="pom" cx="16" cy="' +
-        (m === 'party' ? 66 : 70) +
-        '" r="9"/><circle class="pom2" cx="12" cy="' +
-        (m === 'party' ? 62 : 66) +
-        '" r="4"/></g>'
-      : '';
-  const pomR =
-    m === 'party'
-      ? '<g class="pomg"><circle class="pom" cx="144" cy="66" r="9"/><circle class="pom2" cx="148" cy="62" r="4"/></g>'
-      : '';
-  const ck = c =>
-    '<ellipse class="cheek' +
-    (c || '') +
-    '" cx="44" cy="103" rx="7" ry="4.5"/><ellipse class="cheek' +
-    (c || '') +
-    '" cx="116" cy="103" rx="7" ry="4.5"/>';
-  const open = (ry, cy) =>
-    '<g class="blink"><ellipse class="eye" cx="59" cy="' +
-    (cy || 90) +
-    '" rx="7" ry="' +
-    ry +
-    '"/><ellipse class="eye" cx="101" cy="' +
-    (cy || 90) +
-    '" rx="7" ry="' +
-    ry +
-    '"/><circle class="hl" cx="61.5" cy="' +
-    ((cy || 90) - 3.5) +
-    '" r="2.4"/><circle class="hl" cx="103.5" cy="' +
-    ((cy || 90) - 3.5) +
-    '" r="2.4"/></g>';
-  let eyes,
-    mouth,
-    cheeks = ck(),
-    zz = '',
-    brow = '',
-    extra = '';
-  if (m === 'sleepy') {
-    eyes = '<path class="pe" d="M50 90 q9 7 18 0 M92 90 q9 7 18 0"/>';
-    mouth = '<path class="pe" d="M73 109 q7 3 14 0"/>';
-    cheeks = '';
-    zz = '<g class="zz"><text x="116" y="38">z</text><text x="130" y="22">z</text></g>';
-  } else if (m === 'party' || m === 'glee') {
-    eyes = '<path class="pe" d="M50 92 q9 -13 18 0 M92 92 q9 -13 18 0"/>';
-    mouth =
-      m === 'party'
-        ? '<path class="pm" d="M65 102 q15 26 30 0 z"/><path class="tongue" d="M73 113 q7 8 14 0 q-7 -4 -14 0z"/>'
-        : '<path class="pm" d="M66 102 q14 20 28 0 z"/>';
-  } else if (m === 'scared' || m === 'tense') {
-    const r = m === 'scared' ? 10.5 : 9,
-      dx = m === 'tense' ? -3 : 0;
-    eyes =
-      '<g class="eyesw"><circle class="eyew" cx="59" cy="90" r="' +
-      r +
-      '"/><circle class="eyew" cx="101" cy="90" r="' +
-      r +
-      '"/><circle class="eye" cx="' +
-      (59 + dx) +
-      '" cy="91" r="4.2"/><circle class="eye" cx="' +
-      (101 + dx) +
-      '" cy="91" r="4.2"/></g>';
-    brow =
-      m === 'scared'
-        ? '<path class="pe" d="M47 74 q10 -7 20 -3 M93 71 q10 -4 20 3"/>'
-        : '<path class="pe" d="M48 75 l18 4 M112 75 l-18 4"/>';
-    mouth =
-      m === 'scared'
-        ? '<path class="pe" d="M66 111 q4 -5 7 0 q4 5 7 0 q4 -5 7 0 q4 5 7 0"/>'
-        : '<rect class="teeth" x="67" y="103" width="26" height="10" rx="3"/><path class="tline" d="M67 108 h26 M75.7 103 v10 M84.3 103 v10"/>';
-    cheeks = '';
-  } else if (m === 'sad') {
-    eyes =
-      '<g class="blink"><ellipse class="eye" cx="59" cy="92" rx="6.5" ry="6.5"/><ellipse class="eye" cx="101" cy="92" rx="6.5" ry="6.5"/><circle class="hl" cx="61" cy="89.5" r="2.2"/><circle class="hl" cx="103" cy="89.5" r="2.2"/></g>';
-    brow = '<path class="pe" d="M48 80 L67 74 M112 80 L93 74"/>';
-    mouth = '<path class="pe" d="M70 113 q10 -9 20 0"/>';
-    extra = '<path class="tear" d="M53 100 q-5 9 0 12 q5 -3 0 -12z"/>';
-    cheeks = '';
-  } else if (m === 'love') {
-    const h = x => '<path class="heye" d="M' + x + ' 98 l-8.5 -8.5 a4.8 4.8 0 0 1 8.5 -5.5 a4.8 4.8 0 0 1 8.5 5.5z"/>';
-    eyes = h(59) + h(101);
-    mouth = '<path class="pe" d="M70 105 q10 9 20 0"/>';
-    cheeks = ck(' hot');
-  } else if (m === 'angry') {
-    eyes = open(6);
-    brow = '<path class="pe" d="M47 76 L68 83 M113 76 L92 83"/>';
-    mouth = '<path class="pe" d="M70 111 q10 -7 20 0"/>';
-    cheeks = ck(' hot');
-    extra =
-      '<g class="steamp"><path d="M22 58 q-6 -8 0 -16 q6 -8 0 -16"/><path d="M138 58 q6 -8 0 -16 q-6 -8 0 -16"/></g>';
-  } else if (m === 'curious') {
-    eyes =
-      '<g class="blink"><ellipse class="eye" cx="59" cy="91" rx="6" ry="6"/><ellipse class="eye" cx="101" cy="90" rx="7.5" ry="9"/><circle class="hl" cx="61" cy="88.5" r="2"/><circle class="hl" cx="103.5" cy="86.5" r="2.4"/></g>';
-    brow = '<path class="pe" d="M49 81 h18 M92 74 q10 -9 20 -3"/>';
-    mouth = '<ellipse class="pm" cx="82" cy="109" rx="4.5" ry="5"/>';
-  } else if (m === 'laugh') {
-    eyes = '<path class="pe" d="M50 85 l14 6 l-14 6 M110 85 l-14 6 l14 6"/>';
-    mouth = '<path class="pm" d="M64 102 q16 28 32 0 z"/><path class="tongue" d="M73 114 q7 7 14 0 q-7 -4 -14 0z"/>';
-    extra =
-      '<path class="tear joy" d="M43 93 q-5 7 0 10 q5 -3 0 -10z"/><path class="tear joy" d="M117 93 q-5 7 0 10 q5 -3 0 -10z"/>';
-  } else if (m === 'cozy') {
-    eyes = '<path class="pe" d="M50 92 q9 -8 18 0 M92 92 q9 -8 18 0"/>';
-    mouth = '<path class="pe" d="M71 105 q9 7 18 0"/>';
-  } else {
-    eyes = open(m === 'hype' ? 9 : 7.5);
-    mouth = m === 'hype' ? '<path class="pm" d="M68 104 q12 18 24 0 z"/>' : '<path class="pe" d="M70 105 q10 9 20 0"/>';
-  }
-  const hd = slot('head'),
-    fc = slot('face'),
-    hn = slot('hand'),
-    nk = slot('neck');
-  const tuft =
-    A.tuft && (hd === 'auto' ? stage < 3 : hd === 'none') ? '<path class="tuft" d="M80 26 C76 12 90 6 96 14"/>' : '';
-  let glass = (fc === 'auto' ? stage >= 2 : fc === 'glasses')
-    ? '<g class="glass"><circle cx="59" cy="90" r="13"/><circle cx="101" cy="90" r="13"/><path d="M72 90 h16"/></g>'
-    : fc !== 'auto' && fc !== 'none' && PET_ART[fc]
-      ? PET_ART[fc]
-      : '';
-  if (has('shades') && !glass) glass = PET_ART.shades;
-  let hat = '';
-  if (stage === 3)
-    hat =
-      '<path class="beret" d="M42 46 C40 12 120 12 118 46 C100 38 60 38 42 46 Z"/><circle class="beret" cx="80" cy="14" r="3.5"/>';
-  if (stage >= 4) {
-    let leaves = '';
-    for (let i = 0; i <= 6; i++) {
-      const t = i / 6,
-        x = (1 - t) * (1 - t) * 46 + 2 * (1 - t) * t * 80 + t * t * 114,
-        y = (1 - t) * (1 - t) * 46 + 2 * (1 - t) * t * 14 + t * t * 46;
-      const dx = 2 * (1 - t) * (80 - 46) + 2 * t * (114 - 80),
-        dy = 2 * (1 - t) * (14 - 46) + 2 * t * (46 - 14),
-        ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-      leaves +=
-        '<ellipse cx="' +
-        x.toFixed(1) +
-        '" cy="' +
-        (y - 4).toFixed(1) +
-        '" rx="7" ry="3" transform="rotate(' +
-        (ang - 30).toFixed(0) +
-        ' ' +
-        x.toFixed(1) +
-        ' ' +
-        (y - 4).toFixed(1) +
-        ')"/>';
-    }
-    hat = '<g class="laurel"><path d="M46 46 Q80 14 114 46"/>' + leaves + '</g>';
-  }
-  if (hd !== 'auto') {
-    const l = hat.indexOf('class="laurel"') >= 0 ? hat : '';
-    hat =
-      hd === 'laurel'
-        ? l || hat
-        : hd === 'beret'
-          ? '<path class="beret" d="M42 46 C40 12 120 12 118 46 C100 38 60 38 42 46 Z"/><circle class="beret" cx="80" cy="14" r="3.5"/>'
-          : PET_ART[hd] || '';
-  }
-  const quill = busyR
-    ? ''
-    : (hn === 'auto' ? stage >= 1 : hn === 'quill')
-      ? '<path class="quill" d="M110 34 C120 14 140 8 154 12 C152 28 130 40 112 38 Z"/><path class="qstem" d="M110 36 L152 12"/>'
-      : hn !== 'auto' && hn !== 'none' && PET_ART[hn]
-        ? PET_ART[hn]
-        : '';
-  let neck = nk !== 'auto' && nk !== 'none' && PET_ART[nk] ? PET_ART[nk] : '';
-  if (has('scarf') && !neck) neck = PET_ART.scarf;
-  const props =
-    rx
-      .filter(k => k !== 'umbrella' && REACT_ART[k])
-      .map(k => REACT_ART[k])
-      .join('') + (has('umbrella') ? REACT_ART.umbrella : '');
-  const sz = A.s || 1,
-    dusty = lf && F.st > 0 && dayGap(lf.care, todayKey()) >= 7 && lifeStakes(lf);
-  return (
-    '<svg class="petsvg' +
-    (has('shiver') ? ' shiver' : '') +
-    (A.dull ? ' dull' : '') +
-    '"' +
-    petStyle(look) +
-    ' viewBox="0 0 160 160" role="img" aria-label="Your Inkling, ' +
-    esc(aName(F.n)) +
-    ', looks ' +
-    (PET_FEEL[m] || 'happy') +
-    '">' +
-    '<ellipse class="shadow" cx="80" cy="150" rx="' +
-    Math.round(40 * sz) +
-    '" ry="6"/>' +
-    (sz !== 1 ? '<g transform="translate(80 148) scale(' + sz + ') translate(-80 -148)">' : '<g>') +
-    (A.back || '') +
-    '<path class="arm" d="' +
-    arms[0] +
-    '"/><path class="arm" d="' +
-    arms[1] +
-    '"/>' +
-    pomL +
-    pomR +
-    (A.feet === 0
-      ? ''
-      : '<ellipse class="pdeep" cx="62" cy="141" rx="13" ry="7"/><ellipse class="pdeep" cx="98" cy="141" rx="13" ry="7"/>') +
-    '<path class="pbody" d="' +
-    (A.body || BODY) +
-    '"/>' +
-    '<path class="shine" d="M50 58 q8 -14 24 -17"/>' +
-    (A.top || '') +
-    (A.front || '') +
-    (dusty ? DUST_ART : '') +
-    neck +
-    tuft +
-    cheeks +
-    brow +
-    eyes +
-    glass +
-    mouth +
-    extra +
-    hat +
-    quill +
-    zz +
-    props +
-    '</g></svg>'
-  );
-}
-// Dust and a cobweb on an Inky left alone for a week or more.
-const DUST_ART =
-  '<g class="dust"><circle cx="58" cy="50" r="2"/><circle cx="96" cy="44" r="1.6"/><circle cx="112" cy="64" r="2.2"/><circle cx="46" cy="70" r="1.5"/><circle cx="104" cy="120" r="1.8"/><path class="web" d="M118 34 l16 -6 M118 34 l10 12 M118 34 l18 6 M124 31 q4 6 8 7 M122 40 q6 0 10 -4"/></g>';
-// Inky's egg: spots, and cracks that spread as the first words come in (look.life.w of LIFE.hatch).
-function eggSVG(look, lf) {
-  const w = lf ? lf.w : 0,
-    k = Math.min(3, Math.floor((w / LIFE.hatch) * 4)),
-    cracks = [
-      '',
-      '<path class="crack" d="M70 70 l6 8 l-4 6"/>',
-      '<path class="crack" d="M70 70 l6 8 l-4 6 l8 6 M98 92 l-6 6 l5 6"/>',
-      '<path class="crack" d="M58 88 l8 -6 l6 8 l8 -8 l6 8 l8 -6 l6 8 l8 -6 M100 60 l-4 8"/>'
-    ][k];
-  if (pixFor('egg')) return pixEggSVG(look, k);
-  return (
-    '<svg class="petsvg egg' +
-    (k >= 2 ? ' wobble' : '') +
-    '"' +
-    petStyle(look) +
-    ' viewBox="0 0 160 160" role="img" aria-label="An ink egg' +
-    (k ? ', starting to crack' : '') +
-    '"><ellipse class="shadow" cx="80" cy="150" rx="24" ry="5"/><g transform="translate(80 148) scale(.72) translate(-80 -148)"><g class="eggg">' +
-    '<path class="eggshell" d="M80 30 C108 30 126 76 126 104 C126 132 106 148 80 148 C54 148 34 132 34 104 C34 76 52 30 80 30 Z"/>' +
-    '<ellipse class="eggspot" cx="66" cy="70" rx="9" ry="7"/><ellipse class="eggspot" cx="102" cy="104" rx="11" ry="8"/><ellipse class="eggspot" cx="62" cy="122" rx="7" ry="5"/>' +
-    '<path class="shine" d="M52 84 q4 -20 18 -30"/>' +
-    cracks +
-    (k === 3
-      ? '<g class="peeky"><circle class="eye" cx="72" cy="98" r="3.5"/><circle class="eye" cx="88" cy="98" r="3.5"/></g>'
-      : '') +
-    '</g></g></svg>'
-  );
+    fid = look.form || (ui.pxDemo ? 'drop' : '') || (lf && lf.form) || 'drop';
+  if (fid === 'egg') return pixEggSVG(look, Math.min(3, Math.floor(((lf ? lf.w : 0) / LIFE.hatch) * 4)));
+  return pixFormSVG(fid, !look.form, PET_FEEL[m]);
 }
 // What Inky says for each mood.
 const LINES = {
@@ -439,7 +139,8 @@ function cheer(msg, big) {
   // Settings in Inky's room: chatty (default), quiet (only big moments pop up) or silent (speech bubble only)
   say(msg);
   bump();
-  pixPlay(PIX_ANIMS.cheer[(S.meta.pet.life || {}).form]);
+  const fm = (S.meta.pet.life || {}).form;
+  if (fm && fm !== 'egg') pixPlay(PIX_ANIMS.cheer[pixBase(fm)]);
   const talk = LOOK.petTalk || 'chatty';
   if (talk === 'chatty' || (talk === 'quiet' && big)) toast(msg);
   if (big && talk !== 'off' && LOOK.confetti !== false) confetti();
@@ -570,37 +271,6 @@ function normPet(p) {
         : [0, 1000, 10000, 30000, 60000].filter(x => (+p.total || 0) >= x).length - 1
   }; // older projects keep the rank they had
 }
-// The CSS variables that recolour Inky, as a style attribute.
-const petStyle = look => {
-  const c = PET_COLORS.find(x => x[0] === (look && look.color));
-  return c && c[2] ? ' style="--pet:' + c[2][0] + ';--pet-deep:' + c[2][1] + ';--pet-ink:' + c[2][2] + '"' : '';
-};
-// Extra things to wear, drawn in the pet's 160x160 space.
-const PET_ART = {
-  nightcap:
-    '<g class="it"><path class="c1" d="M42 46 C46 14 96 2 124 22 C134 30 140 46 142 60 L134 62 C128 48 118 40 106 38 C88 36 60 38 42 46Z"/><path class="c2" d="M40 48 C62 36 98 34 120 42 L118 50 C96 42 62 44 42 56Z"/><circle class="c3" cx="140" cy="64" r="7"/></g>',
-  sunhat:
-    '<g class="it"><ellipse class="c3" cx="80" cy="44" rx="60" ry="11"/><path class="c3" d="M50 44 C52 18 108 18 110 44Z"/><path class="c1" d="M51 38 C70 33 90 33 109 38 L110 44 C90 40 70 40 50 44Z"/></g>',
-  crown:
-    '<g class="it"><path class="gold" d="M50 44 L52 14 L66 30 L80 8 L94 30 L108 14 L110 44Z"/><circle class="c1" cx="80" cy="34" r="4"/><circle class="c2" cx="64" cy="38" r="3"/><circle class="c2" cx="96" cy="38" r="3"/></g>',
-  partyhat:
-    '<g class="it"><path class="c2" d="M64 38 L84 -6 L102 34Z"/><path class="c3" d="M72 20 L94 16 M68 30 L98 25" stroke-width="5" fill="none"/><circle class="gold" cx="84" cy="-6" r="6"/></g>',
-  flower:
-    '<g class="it"><circle class="c1" cx="108" cy="30" r="6"/><circle class="c1" cx="120" cy="34" r="6"/><circle class="c1" cx="118" cy="46" r="6"/><circle class="c1" cx="106" cy="44" r="6"/><circle class="c1" cx="100" cy="36" r="6"/><circle class="gold" cx="110" cy="38" r="5"/></g>',
-  monocle:
-    '<g class="it"><circle class="lens" cx="101" cy="90" r="14"/><path class="chain" d="M114 96 q8 18 -2 34"/></g>',
-  shades:
-    '<g class="it"><rect class="dark" x="44" y="80" width="30" height="18" rx="8"/><rect class="dark" x="86" y="80" width="30" height="18" rx="8"/><path class="chain" d="M74 86 h12"/></g>',
-  scarf:
-    '<g class="it"><path class="c1" d="M32 112 Q80 134 128 112 L128 124 Q80 146 32 124Z"/><path class="c1" d="M96 128 l4 26 l12 -3 l-4 -24Z"/><path class="c3" d="M44 118 l0 8 M58 123 l0 8 M72 126 l0 8 M88 126 l0 8 M104 123 l0 8 M118 118 l0 8" stroke-width="3"/></g>',
-  bowtie:
-    '<g class="it"><path class="c2" d="M80 122 L62 112 L62 134Z M80 122 L98 112 L98 134Z"/><circle class="c2" cx="80" cy="122" r="5"/></g>',
-  medal:
-    '<g class="it"><path class="c2" d="M66 106 L80 126 L94 106" fill="none" stroke-width="6"/><circle class="gold" cx="80" cy="132" r="9"/><path class="star" d="M80 126 l2 4 4 .5 -3 3 1 4 -4 -2 -4 2 1 -4 -3 -3 4 -.5Z"/></g>',
-  clipboard:
-    '<g class="it"><rect class="c3" x="126" y="92" width="24" height="32" rx="3"/><rect class="gold" x="132" y="88" width="12" height="7" rx="2"/><path class="chain" d="M131 104 h14 M131 111 h14 M131 118 h9"/></g>',
-  mug: '<g class="it"><path class="steam" d="M134 98 q-4 -6 0 -12 M142 98 q-4 -6 0 -12"/><rect class="c3" x="128" y="102" width="20" height="22" rx="4"/><path class="c3" d="M148 108 q8 0 8 6 q0 6 -8 6" fill="none" stroke-width="4"/><rect class="c1" x="128" y="108" width="20" height="5"/></g>'
-};
 // Everything Inky can wear or put in the room: id → [slot, name].
 const PET_ITEMS = {
   // id: [slot, name]

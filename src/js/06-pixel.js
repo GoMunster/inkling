@@ -1,9 +1,9 @@
 /*
- * 06-pixel.js: Inky's pixel art, the writer's own sprites drawn in Aseprite, shown when LOOK.pixel is on
+ * 06-pixel.js: Inky's pixel art, the writer's own sprites drawn in Aseprite (the only way Inky is drawn)
  *
  * Each sprite is a PNG (as a data URL) on a 64x64 canvas, all standing on the same ground line, drawn into the pet's
- * 160x160 space at 2.5x with image-rendering: pixelated. Forms that have no pixel art yet keep the classic drawing
- * (pixFor). The egg shows the frame for its crack stage and rocks one art pixel at a time; animations (the hatching,
+ * 160x160 space at 2.5x with image-rendering: pixelated. Forms that have no pixel art yet show the Droplet
+ * (pixBase). The egg shows the frame for its crack stage and rocks one art pixel at a time; animations (the hatching,
  * a cheer, the idle breathing) swap whole frames on a timer (pixPlay), skipped when the computer asks for reduced motion.
  */
 // Every frame, by name.
@@ -68,10 +68,10 @@ const PIX_ANIMS = {
     ]
   }
 };
-// Whether Inky is drawn from pixel art on this device (Inky's room › How Inky looks).
-const pixOn = () => LOOK.pixel === true;
-// The resting frame for a form, when it has pixel art and pixel art is on ('' otherwise).
-const pixFor = f => (pixOn() && PIXEL[f]) || '';
+// The form whose frames stand in for f: f itself once it has pixel art, otherwise the Droplet.
+const pixBase = f => (PIXEL[f] ? f : 'drop');
+// Pixel art for the things Inky wears (PET_ITEMS), by item id: none drawn yet, so the room's wardrobe stays hidden.
+const PIX_WEAR = {};
 // One frame as Inky's SVG: cls adds classes (egg, wobble), label is read out by screen readers.
 function pixSVG(key, cls, label) {
   return (
@@ -91,14 +91,18 @@ function pixEggSVG(look, k) {
   return pixSVG('egg' + k, 'egg' + (k >= 2 ? ' wobble' : ''), 'An ink egg' + (k ? ', starting to crack' : ''));
 }
 // A form in pixel art: the frame of a running animation (only for the live Inky, not pictures in the room), or its
-// resting frame.
-function pixFormSVG(f, live) {
+// resting frame; feel ("happy", "scared"…) goes into the label screen readers read out.
+function pixFormSVG(f, live, feel) {
   const a = live && ui.pxAnim;
-  return pixSVG(a ? a.f[a.i][0] : PIXEL[f], '', FORMS[f].n);
+  return pixSVG(
+    a ? a.f[a.i][0] : PIXEL[pixBase(f)],
+    '',
+    'Your Inkling, ' + aName((FORMS[f] || FORMS.drop).n) + (feel ? ', looks ' + feel : '')
+  );
 }
 // Plays an animation on the live Inky (a PIX_ANIMS list), frame by frame, then settles on its last frame.
 function pixPlay(frames) {
-  if (!pixOn() || !frames || RM) return;
+  if (!frames || RM) return;
   clearTimeout((ui.pxAnim || {}).t);
   const a = (ui.pxAnim = { f: frames, i: 0 });
   const step = () => {
@@ -119,14 +123,14 @@ function pixPlay(frames) {
 // Twice a second (from boot): starts the live Inky's idle animation again when its form has one and nothing is playing.
 function pixIdle() {
   const f = ui.pxDemo ? 'drop' : ((S && S.meta.pet.life) || {}).form;
-  if (ui.pxAnim || document.hidden || !pixFor(f)) return;
-  pixPlay(PIX_ANIMS.idle[f]);
+  if (ui.pxAnim || document.hidden || !f || f === 'egg') return;
+  pixPlay(PIX_ANIMS.idle[pixBase(f)]);
 }
 // Inky's room › Watch it hatch: plays the hatching on the live Inky, then shows the Droplet with its idle animation
 // for a minute (or until stopped), without changing Inky's real form or progress. on = false stops it.
 function pixDemo(on) {
   clearTimeout(ui.pxDemoT);
-  ui.pxDemo = !!on && pixOn();
+  ui.pxDemo = !!on;
   if (ui.pxDemo) {
     ui.pxDemoT = setTimeout(() => pixDemo(false), 60000);
     pixPlay(PIX_ANIMS.hatch);
