@@ -2,6 +2,7 @@
 # Push a tag like v1.0.0 to build all three and attach them to a GitHub Release.
 # The latest*.yml files and blockmaps let installed copies find and download the update (see RELEASING.md).
 # "Run workflow" on the Actions tab builds them without a release (download them from the run's Artifacts).
+# Actions are pinned to commit hashes (a moved tag can't swap in other code); only the release job may write.
 name: Desktop app
 
 on:
@@ -10,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   tests:
@@ -27,8 +28,10 @@ jobs:
       run:
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # nothing later needs to push, so don't leave the token in .git/config
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -42,7 +45,7 @@ jobs:
         run: npm run dist   # the dist script already passes --publish never; the release job uploads
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false   # no code-signing certificates yet
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: inkling-${{ runner.os }}
           path: |
@@ -58,12 +61,15 @@ jobs:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    environment: release # in the repository's Settings › Environments, a required reviewer can be added here
+    permissions:
+      contents: write # the only job that can change the repository: it creates the GitHub Release
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: out
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: out/*
           generate_release_notes: true
