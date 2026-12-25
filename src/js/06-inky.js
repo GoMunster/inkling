@@ -318,6 +318,7 @@ function eggSVG(look, lf) {
       '<path class="crack" d="M70 70 l6 8 l-4 6 l8 6 M98 92 l-6 6 l5 6"/>',
       '<path class="crack" d="M58 88 l8 -6 l6 8 l8 -8 l6 8 l8 -6 l6 8 l8 -6 M100 60 l-4 8"/>'
     ][k];
+  if (pixFor('egg')) return pixEggSVG(look, k);
   return (
     '<svg class="petsvg egg' +
     (k >= 2 ? ' wobble' : '') +

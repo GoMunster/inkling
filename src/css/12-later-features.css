@@ -2008,3 +2008,37 @@ kbd {
 .empty-s .lnk {
   font-size: 12px;
 }
+
+/* Inky's pixel art (06-pixel.js) */
+.petsvg.pix image {
+  image-rendering: pixelated;
+}
+.petsvg .pxcrack {
+  fill: #17182a;
+}
+.petsvg .pxeye {
+  fill: #fff6c2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .petsvg.egg.pix .eggg {
+    animation-name: eggpix;
+    animation-timing-function: step-end;
+    transform-origin: 0 0;
+  }
+}
+@keyframes eggpix {
+  0%,
+  70%,
+  100% {
+    transform: translateX(0);
+  }
+  78% {
+    transform: translateX(-2.5px);
+  }
+  86% {
+    transform: translateX(2.5px);
+  }
+  94% {
+    transform: translateX(0);
+  }
+}

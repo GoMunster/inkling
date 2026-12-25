@@ -505,6 +505,24 @@ test('Inky hatches from an egg after the first 100 words', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("pixel art: the room switches Inky to the writer's pixel egg, which cracks pixel by pixel", async ({ page }) => {
+  const errors = await openApp(page, { project: lifeProject(undefined) });
+  await expect(page.locator('#petArt svg.egg:not(.pix)')).toHaveCount(1);
+  await page.click('#denBtn');
+  await page.click('[data-pix="pixel"]');
+  await expect(page.locator('[data-pix="pixel"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#petArt svg.pix image')).toHaveCount(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('inkling:look')).pixel)).toBe(true);
+  await page.click('.sc-btn');
+  await page.click('#ed');
+  await page.keyboard.type('word '.repeat(60));
+  await expect(page.locator('#petArt svg.pix.wobble .pxcrack')).toHaveCount(1);
+  await page.reload();
+  await page.waitForSelector('#binder .sc-btn');
+  await expect(page.locator('#petArt svg.pix')).toHaveCount(1); // kept on this device
+  expect(errors).toEqual([]);
+});
+
 test('Inky grows overnight into a form that follows how well it was looked after', async ({ page }) => {
   const life = {
     form: 'drop',

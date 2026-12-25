@@ -563,7 +563,20 @@ function paintPet(force) {
   const f = petNow(),
     st = petStage(),
     r = peekNow(),
-    sig = f.m + '|' + st + '|' + f.react.join(',') + '|' + (r ? [r.weather, r.time, r.place, r.mood].join(',') : '');
+    lf = S.meta.pet.life,
+    // the form, the egg's crack stage and pixel art redraw Inky too
+    grow = lf ? lf.form + (lf.form === 'egg' ? Math.min(3, Math.floor((lf.w / LIFE.hatch) * 4)) : '') : '',
+    sig =
+      f.m +
+      '|' +
+      st +
+      '|' +
+      f.react.join(',') +
+      '|' +
+      (r ? [r.weather, r.time, r.place, r.mood].join(',') : '') +
+      '|' +
+      grow +
+      pixOn();
   if (!force && sig === ui.petSig) return;
   ui.petSig = sig;
   const art = $('#petArt');
@@ -882,6 +895,34 @@ function renderDen(el) {
     '<label class="ck"><input type="checkbox" id="denConf"' +
     (LOOK.confetti !== false ? ' checked' : '') +
     '>Confetti for big moments</label>' +
+    '<span class="sec-l">How ' +
+    esc(p.name) +
+    ' looks</span><div class="seg" role="group" aria-label="How Inky looks">' +
+    [
+      ['classic', 'Classic'],
+      ['pixel', 'Pixel art']
+    ]
+      .map(
+        o =>
+          '<button data-pix="' +
+          o[0] +
+          '" aria-pressed="' +
+          ((o[0] === 'pixel') === pixOn()) +
+          '"' +
+          ((o[0] === 'pixel') === pixOn() ? ' class="on"' : '') +
+          '>' +
+          o[1] +
+          '</button>'
+      )
+      .join('') +
+    '</div>' +
+    (pixOn()
+      ? '<p class="fine">Pixel art so far: ' +
+        Object.keys(PIXEL)
+          .map(f => FORMS[f].n.toLowerCase())
+          .join(', ') +
+        '. Forms without pixel art yet keep the classic drawing.</p>'
+      : '') +
     '<label class="ck"><input type="checkbox" id="denPeek"' +
     (LOOK.peek !== false ? ' checked' : '') +
     '>Reads over your shoulder</label>' +
@@ -953,6 +994,13 @@ function renderDen(el) {
     '</div></section></div>';
   el.onclick = e => {
     if (e.target.closest('#lifeRetire')) return lifeRetire();
+    const px = e.target.closest('[data-pix]');
+    if (px) {
+      LOOK.pixel = px.dataset.pix === 'pixel';
+      saveLook();
+      paintPet(true);
+      return renderDen(el);
+    }
     const lm = e.target.closest('[data-lmode]');
     if (lm) {
       lifeMode(lm.dataset.lmode);
