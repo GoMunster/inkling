@@ -10710,11 +10710,12 @@ const REACT_ART = {
   qmark: '<text class="mark" x="10" y="48">?</text>'
 };
 // Draws Inky as SVG: m is the mood (face and arms), stage the rank (which brings its own accessories), look the
-// colour, what Inky wears and its form (look.form, or look.life.form; FORMS), from meta.pet unless given.
+// colour, what Inky wears and its form (look.form, or look.life.form; FORMS), from meta.pet unless given. During the
+// room's hatching preview (ui.pxDemo) the live Inky is shown as the Droplet.
 function petSVG(m, stage, look) {
   look = look || (S && S.meta && S.meta.pet) || {};
   const lf = look.life,
-    fid = look.form || (lf && lf.form) || 'blotling',
+    fid = look.form || (ui.pxDemo && pixOn() ? 'drop' : '') || (lf && lf.form) || 'blotling',
     F = FORMS[fid] || FORMS.blotling,
     A = F.art || {};
   if (fid === 'egg') return eggSVG(look, lf);
@@ -11797,9 +11798,26 @@ function pixPlay(frames) {
 }
 // Every few seconds (from boot), plays the live Inky's idle animation, if its form has one and nothing else is playing.
 function pixIdle() {
-  const f = ((S && S.meta.pet.life) || {}).form;
+  const f = ui.pxDemo ? 'drop' : ((S && S.meta.pet.life) || {}).form;
   if (ui.pxAnim || document.hidden || !pixFor(f)) return;
   pixPlay(PIX_ANIMS.idle[f]);
+}
+// Inky's room › Watch it hatch: plays the hatching on the live Inky, then shows the Droplet with its idle animation
+// for a minute (or until stopped), without changing Inky's real form or progress. on = false stops it.
+function pixDemo(on) {
+  clearTimeout(ui.pxDemoT);
+  ui.pxDemo = !!on && pixOn();
+  if (ui.pxDemo) {
+    ui.pxDemoT = setTimeout(() => pixDemo(false), 60000);
+    pixPlay(PIX_ANIMS.hatch);
+    if (RM) paintPet(true);
+  } else {
+    clearTimeout((ui.pxAnim || {}).t);
+    ui.pxAnim = null;
+    paintPet(true);
+  }
+  const b = $('#pixDemo');
+  if (b) b.textContent = ui.pxDemo ? 'Stop the preview' : 'Watch it hatch';
 }
 /*
  * 07-inky-life.js: Inky's life, Tamagotchi style: hatching, growing up, evolving, running away
@@ -13313,6 +13331,8 @@ function paintPet(force) {
   if (card) card.className = 'pet-card m-' + f.m + (card.classList.contains('reading') ? ' reading' : '');
   const room = $('#petRoom');
   if (room) room.innerHTML = roomSVG();
+  const den = $('.den-pet');
+  if (den) den.innerHTML = petSVG(f.m, st, petLook(f.react));
   const pp = $('#peekPet');
   if (pp) {
     pp.innerHTML = petSVG(f.m, st, petLook(f.react));
@@ -13649,7 +13669,12 @@ function renderDen(el) {
         Object.keys(PIXEL)
           .map(f => FORMS[f].n.toLowerCase())
           .join(', ') +
-        '. Forms without pixel art yet keep the classic drawing.</p>'
+        '. Forms without pixel art yet keep the classic drawing.</p>' +
+        '<button class="btn" id="pixDemo">' +
+        (ui.pxDemo ? 'Stop the preview' : 'Watch it hatch') +
+        '</button><p class="fine">A preview of the hatching and the Droplet resting, for a minute. ' +
+        esc(p.name) +
+        '’s real egg and progress don’t change.</p>'
       : '') +
     '<label class="ck"><input type="checkbox" id="denPeek"' +
     (LOOK.peek !== false ? ' checked' : '') +
@@ -13722,8 +13747,14 @@ function renderDen(el) {
     '</div></section></div>';
   el.onclick = e => {
     if (e.target.closest('#lifeRetire')) return lifeRetire();
+    if (e.target.closest('#pixDemo')) {
+      pixDemo(!ui.pxDemo);
+      if (ui.pxDemo) (el.querySelector('.den-stage') || el).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     const px = e.target.closest('[data-pix]');
     if (px) {
+      if (px.dataset.pix !== 'pixel') pixDemo(false);
       LOOK.pixel = px.dataset.pix === 'pixel';
       saveLook();
       paintPet(true);

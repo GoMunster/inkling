@@ -585,6 +585,8 @@ function paintPet(force) {
   if (card) card.className = 'pet-card m-' + f.m + (card.classList.contains('reading') ? ' reading' : '');
   const room = $('#petRoom');
   if (room) room.innerHTML = roomSVG();
+  const den = $('.den-pet');
+  if (den) den.innerHTML = petSVG(f.m, st, petLook(f.react));
   const pp = $('#peekPet');
   if (pp) {
     pp.innerHTML = petSVG(f.m, st, petLook(f.react));
@@ -921,7 +923,12 @@ function renderDen(el) {
         Object.keys(PIXEL)
           .map(f => FORMS[f].n.toLowerCase())
           .join(', ') +
-        '. Forms without pixel art yet keep the classic drawing.</p>'
+        '. Forms without pixel art yet keep the classic drawing.</p>' +
+        '<button class="btn" id="pixDemo">' +
+        (ui.pxDemo ? 'Stop the preview' : 'Watch it hatch') +
+        '</button><p class="fine">A preview of the hatching and the Droplet resting, for a minute. ' +
+        esc(p.name) +
+        '’s real egg and progress don’t change.</p>'
       : '') +
     '<label class="ck"><input type="checkbox" id="denPeek"' +
     (LOOK.peek !== false ? ' checked' : '') +
@@ -994,8 +1001,14 @@ function renderDen(el) {
     '</div></section></div>';
   el.onclick = e => {
     if (e.target.closest('#lifeRetire')) return lifeRetire();
+    if (e.target.closest('#pixDemo')) {
+      pixDemo(!ui.pxDemo);
+      if (ui.pxDemo) (el.querySelector('.den-stage') || el).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     const px = e.target.closest('[data-pix]');
     if (px) {
+      if (px.dataset.pix !== 'pixel') pixDemo(false);
       LOOK.pixel = px.dataset.pix === 'pixel';
       saveLook();
       paintPet(true);

@@ -505,6 +505,23 @@ test('Inky hatches from an egg after the first 100 words', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('pixel art: Watch it hatch previews the hatching and the idle Droplet without changing Inky', async ({ page }) => {
+  const errors = await openApp(page, { project: lifeProject(undefined) });
+  await page.click('#denBtn');
+  await expect(page.locator('#pixDemo')).toHaveCount(0); // only with pixel art
+  await page.click('[data-pix="pixel"]');
+  await expect(page.locator('.den-pet svg.pix[data-px="egg0"]')).toHaveCount(1);
+  await page.click('#pixDemo');
+  await expect(page.locator('#pixDemo')).toHaveText('Stop the preview');
+  await expect(page.locator('.den-pet svg.pix[data-px="drop"]')).toHaveCount(1, { timeout: 10000 });
+  await expect(page.locator('#petArt svg.pix[data-px="drop"]')).toHaveCount(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('inkling:project')).meta.pet.life.form)).toBe('egg');
+  await page.click('#pixDemo');
+  await expect(page.locator('#pixDemo')).toHaveText('Watch it hatch');
+  await expect(page.locator('.den-pet svg.pix[data-px="egg0"]')).toHaveCount(1);
+  await expect(page.locator('#petArt svg.pix[data-px="egg0"]')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
 test("pixel art: the room switches Inky to the writer's pixel egg, which cracks and hatches frame by frame", async ({
   page
 }) => {

@@ -65,11 +65,12 @@ const REACT_ART = {
   qmark: '<text class="mark" x="10" y="48">?</text>'
 };
 // Draws Inky as SVG: m is the mood (face and arms), stage the rank (which brings its own accessories), look the
-// colour, what Inky wears and its form (look.form, or look.life.form; FORMS), from meta.pet unless given.
+// colour, what Inky wears and its form (look.form, or look.life.form; FORMS), from meta.pet unless given. During the
+// room's hatching preview (ui.pxDemo) the live Inky is shown as the Droplet.
 function petSVG(m, stage, look) {
   look = look || (S && S.meta && S.meta.pet) || {};
   const lf = look.life,
-    fid = look.form || (lf && lf.form) || 'blotling',
+    fid = look.form || (ui.pxDemo && pixOn() ? 'drop' : '') || (lf && lf.form) || 'blotling',
     F = FORMS[fid] || FORMS.blotling,
     A = F.art || {};
   if (fid === 'egg') return eggSVG(look, lf);

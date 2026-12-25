@@ -117,7 +117,24 @@ function pixPlay(frames) {
 }
 // Every few seconds (from boot), plays the live Inky's idle animation, if its form has one and nothing else is playing.
 function pixIdle() {
-  const f = ((S && S.meta.pet.life) || {}).form;
+  const f = ui.pxDemo ? 'drop' : ((S && S.meta.pet.life) || {}).form;
   if (ui.pxAnim || document.hidden || !pixFor(f)) return;
   pixPlay(PIX_ANIMS.idle[f]);
+}
+// Inky's room › Watch it hatch: plays the hatching on the live Inky, then shows the Droplet with its idle animation
+// for a minute (or until stopped), without changing Inky's real form or progress. on = false stops it.
+function pixDemo(on) {
+  clearTimeout(ui.pxDemoT);
+  ui.pxDemo = !!on && pixOn();
+  if (ui.pxDemo) {
+    ui.pxDemoT = setTimeout(() => pixDemo(false), 60000);
+    pixPlay(PIX_ANIMS.hatch);
+    if (RM) paintPet(true);
+  } else {
+    clearTimeout((ui.pxAnim || {}).t);
+    ui.pxAnim = null;
+    paintPet(true);
+  }
+  const b = $('#pixDemo');
+  if (b) b.textContent = ui.pxDemo ? 'Stop the preview' : 'Watch it hatch';
 }
