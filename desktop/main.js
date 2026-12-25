@@ -70,7 +70,7 @@ async function diskState(id, withData) {
   }
   const k = known[id];
   if (!withData && k && k.mtime === st.mtimeMs && k.size === st.size) return k; // untouched since we last looked
-  const data = await fsp.readFile(file, 'utf8');
+  const data = await readOk(file, MAX_PROJECT);
   return { hash: hash(data), mtime: st.mtimeMs, size: st.size, data };
 }
 const remember = (id, s) => {
@@ -80,12 +80,33 @@ function picFile(id, name) {
   if (!PIC_RE.test(String(name || ''))) throw new Error('Bad picture name');
   return path.join(projDir(id), 'pictures', name);
 }
+// Size limits for files read from a project folder, which a co-writer (or anything syncing into it) can fill.
+const MAX_PROJECT = 300e6,
+  MAX_PIC = 30e6,
+  MAX_SMALL = 1e6;
+// Checks a file in a project folder before reading it: it must be a real file (a shared folder can sync in a
+// shortcut, a symlink, pointing anywhere on this computer), no bigger than max, and inside the folder it should be in.
+async function fileOk(file, max) {
+  const st = await fsp.lstat(file);
+  if (!st.isFile()) throw new Error('Not a plain file: ' + path.basename(file));
+  if (st.size > max) throw new Error('That file is too large: ' + path.basename(file));
+  const dir = await fsp.realpath(path.dirname(file));
+  if ((await fsp.realpath(file)) !== path.join(dir, path.basename(file))) throw new Error('Not allowed');
+  return st;
+}
+// Reads a file from a project folder after fileOk (text by default, bytes with enc null).
+async function readOk(file, max, enc = 'utf8') {
+  await fileOk(file, max);
+  return fsp.readFile(file, enc);
+}
 
 async function writeAtomic(file, data) {
-  // Write beside the file, flush to disk, then swap it in, so a crash mid-save never leaves half a novel.
+  // Write beside the file, flush to disk, then swap it in, so a crash mid-save never leaves half a novel. The temporary
+  // name is random and must not exist yet ('wx'), so a planted file or symlink can't redirect the write; the rename
+  // replaces a symlink at `file` rather than writing through it.
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = file + '.tmp';
-  const fh = await fsp.open(tmp, 'w');
+  const tmp = file + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
+  const fh = await fsp.open(tmp, 'wx');
   try {
     await fh.writeFile(data);
     await fh.sync();
@@ -103,9 +124,9 @@ function loadSettings() {
   if (!settings.device) settings.device = 'c' + Math.random().toString(36).slice(2, 10);
 }
 const saveSettings = () => writeAtomic(settingsFile(), JSON.stringify(settings, null, 1)).catch(() => {});
-const readJson = async file => {
+const readJson = async (file, max = MAX_SMALL) => {
   try {
-    return JSON.parse(await fsp.readFile(file, 'utf8'));
+    return JSON.parse(await readOk(file, max));
   } catch (e) {
     return null;
   }
@@ -138,7 +159,8 @@ async function backupIfDue(id) {
   const names = (await fsp.readdir(bdir)).filter(n => BACKUP_RE.test(n)).sort();
   const last = names.length ? (await fsp.stat(path.join(bdir, names[names.length - 1]))).mtimeMs : 0;
   if (Date.now() - last < BACKUP_EVERY) return;
-  await fsp.copyFile(cur, path.join(bdir, stamp() + '.json'));
+  await fileOk(cur, MAX_PROJECT);
+  await fsp.copyFile(cur, path.join(bdir, stamp() + '.json'), fs.constants.COPYFILE_EXCL);
   const all = (await fsp.readdir(bdir)).filter(n => BACKUP_RE.test(n)).sort();
   for (const n of all.slice(0, Math.max(0, all.length - BACKUPS_KEPT)))
     await fsp.unlink(path.join(bdir, n)).catch(() => {});
@@ -167,7 +189,7 @@ const hereFile = (id, dev) => path.join(projDir(id), HERE, dev + '.json');
 async function writeHere(id) {
   try {
     await fsp.mkdir(path.join(projDir(id), HERE), { recursive: true });
-    await fsp.writeFile(
+    await writeAtomic(
       hereFile(id, settings.device),
       JSON.stringify(
         Object.assign({}, hereInfo, {
@@ -270,8 +292,10 @@ handle('list', async () => {
   }
   return out.sort((a, b) => a.missing - b.missing || b.saved - a.saved);
 });
+const made = new Set(); // projects this window created (saved once before they are opened)
 handle('create', async title => {
   const id = newId(title);
+  made.add(id);
   await fsp.mkdir(path.join(projDir(id), 'pictures'), { recursive: true });
   return id;
 });
@@ -297,14 +321,14 @@ handle('last', async () => {
 });
 // Saves only if project.json is still the version this computer last read or wrote (or the `token` from read()).
 // Otherwise it answers {conflict: true}: another computer saved through the sync folder, and the page merges first.
+// Only the open project, or one this window just created, can be saved.
 handle('save', async (id, json, info, opt) => {
   if (typeof json !== 'string') throw new Error('Bad data');
+  if (id !== openId && !made.has(id)) throw new Error('Not allowed');
   const file = path.join(projDir(id), 'project.json');
-  if (opt !== true) {
-    const want = opt && opt.token ? opt.token : known[id] && known[id].hash,
-      cur = await diskState(id);
-    if (cur && want && cur.hash !== want) return { conflict: true };
-  }
+  const want = opt && opt.token ? opt.token : known[id] && known[id].hash,
+    cur = await diskState(id);
+  if (cur && want && cur.hash !== want) return { conflict: true };
   await backupIfDue(id);
   await writeAtomic(file, json);
   const st = await fsp.stat(file);
@@ -341,7 +365,7 @@ handle('read', async id => {
   for (const n of await fsp.readdir(projDir(id))) {
     if (!STRAY_RE.test(n)) continue;
     try {
-      strays.push({ name: n, data: await fsp.readFile(path.join(projDir(id), n), 'utf8') });
+      strays.push({ name: n, data: await readOk(path.join(projDir(id), n), MAX_PROJECT) });
     } catch (e) {}
   }
   return { data: st.data, token: st.hash, strays };
@@ -417,7 +441,7 @@ handle('openShared', async () => {
     if (inner.length !== 1) return { error: 'notProject' };
     dir = path.join(dir, inner[0].name);
   }
-  JSON.parse(await fsp.readFile(path.join(dir, 'project.json'), 'utf8')); // throws when it is not a project
+  JSON.parse(await readOk(path.join(dir, 'project.json'), MAX_PROJECT)); // throws when it is not a project
   if (path.dirname(dir) === path.resolve(projectsDir()) && ID_RE.test(path.basename(dir)))
     return { id: path.basename(dir) };
   settings.links = settings.links || {};
@@ -470,7 +494,7 @@ handle('where', async id => {
 });
 
 handle('duplicate', async id => {
-  const json = await fsp.readFile(path.join(projDir(id), 'project.json'), 'utf8');
+  const json = await readOk(path.join(projDir(id), 'project.json'), MAX_PROJECT);
   const title = ((JSON.parse(json).meta || {}).title || 'Untitled novel') + ' (copy)';
   return copyProject(id, title, json);
 });
@@ -495,7 +519,7 @@ handle('backups', async id => {
 });
 handle('restoreBackup', async (id, name) => {
   if (!BACKUP_RE.test(String(name))) throw new Error('Bad backup');
-  const json = await fsp.readFile(path.join(projDir(id), 'backups', name), 'utf8');
+  const json = await readOk(path.join(projDir(id), 'backups', name), MAX_PROJECT);
   const title =
     ((JSON.parse(json).meta || {}).title || 'Untitled novel') +
     ' (backup ' +
@@ -515,7 +539,7 @@ handle('picDelete', async (id, name) => {
   return true;
 });
 handle('picRead', async (id, name) => {
-  const buf = await fsp.readFile(picFile(id, name)),
+  const buf = await readOk(picFile(id, name), MAX_PIC, null),
     ext = name.split('.').pop().toLowerCase();
   const type = Object.keys(PIC_TYPES).find(t => PIC_TYPES[t] === ext) || 'application/octet-stream';
   return 'data:' + type + ';base64,' + buf.toString('base64');
@@ -538,6 +562,27 @@ handle('openFile', async () => {
   if (st.size > 300e6) throw new Error('That file is too large.');
   return fsp.readFile(r.filePaths[0], 'utf8');
 });
+// The hidden PDF window gets its own session with no network: it may load only the page being printed, the app's own
+// files (fonts), pictures (inkpic:) and data: URLs, so printed HTML can never send anything anywhere or read other
+// files.
+const pdfFiles = new Set();
+let pdfSes = null;
+function pdfSession() {
+  if (pdfSes) return pdfSes;
+  pdfSes = session.fromPartition('inkling-pdf');
+  pdfSes.protocol.handle('inkpic', inkpic);
+  pdfSes.setPermissionRequestHandler((wc, perm, cb) => cb(false));
+  pdfSes.webRequest.onBeforeRequest((d, cb) => {
+    let ok = /^(data|inkpic|devtools):/i.test(d.url);
+    if (/^file:/i.test(d.url))
+      try {
+        const f = path.resolve(require('url').fileURLToPath(d.url));
+        ok = pdfFiles.has(f) || f.startsWith(path.join(__dirname, 'app') + path.sep);
+      } catch (e) {}
+    cb({ cancel: !ok });
+  });
+  return pdfSes;
+}
 // Prints a book laid out by the page (print-ready PDF) at the CSS page size, edge to edge, with no header.
 const bookPdf = pw =>
   pw.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, margins: { marginType: 'none' } });
@@ -545,7 +590,7 @@ const bookPdf = pw =>
 // a book (opts.book) is already laid out page by page.
 handle('pdf', async (html, opts) => {
   const o = opts || {},
-    tmp = path.join(app.getPath('temp'), 'inkling-print-' + process.pid + '.html');
+    tmp = path.join(app.getPath('temp'), 'inkling-print-' + crypto.randomBytes(8).toString('hex') + '.html');
   html = String(html);
   // a book uses the app's bundled fonts; its own font link can't be reached from the temp folder, so link them by
   // full path (loading waits for them, so the PDF has the same lines as the layout the page made)
@@ -554,8 +599,14 @@ handle('pdf', async (html, opts) => {
       /<link[^>]*data-inkfonts[^>]*>/,
       '<link rel="stylesheet" href="' + pathToFileURL(path.join(__dirname, 'app', 'fonts', 'fonts.css')).href + '">'
     );
-  await fsp.writeFile(tmp, html);
-  const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  await fsp.writeFile(tmp, html, { flag: 'wx' });
+  pdfFiles.add(tmp);
+  const pw = new BrowserWindow({
+    show: false,
+    webPreferences: { javascript: false, sandbox: true, session: pdfSession() }
+  });
+  pw.webContents.on('will-navigate', e => e.preventDefault());
+  pw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   try {
     await pw.loadFile(tmp);
     const esc = s =>
@@ -585,6 +636,7 @@ handle('pdf', async (html, opts) => {
     return r.filePath;
   } finally {
     pw.destroy();
+    pdfFiles.delete(tmp);
     fsp.unlink(tmp).catch(() => {});
   }
 });
@@ -631,12 +683,17 @@ handle('chooseDir', async () => {
     defaultPath: projectsDir(),
     properties: ['openDirectory', 'createDirectory']
   });
-  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  if (r.canceled || !r.filePaths[0]) return null;
+  chosenDir = path.resolve(r.filePaths[0]);
+  return r.filePaths[0];
 });
 // Switch the projects folder. With `move`, each project is copied, checked, and only then its old folder goes to the
 // trash; a project whose name already exists in the new folder is left where it was.
+// Only the folder the folder picker returned (or the default) is accepted, so the page can't move projects elsewhere.
+let chosenDir = null;
 handle('useDir', async (dir, move) => {
   dir = dir ? path.resolve(String(dir)) : defaultDir();
+  if (dir !== path.resolve(defaultDir()) && dir !== chosenDir) throw new Error('Choose the folder first');
   await fsp.mkdir(dir, { recursive: true });
   const old = projectsDir(),
     res = { moved: 0, skipped: [], failed: [] };
@@ -809,10 +866,8 @@ function buildMenu() {
         { role: 'zoomOut' },
         { role: 'resetZoom' },
         { type: 'separator' },
-        { role: 'togglefullscreen' },
-        { type: 'separator' },
-        { role: 'toggleDevTools', label: 'Developer tools' }
-      ]
+        { role: 'togglefullscreen' }
+      ].concat(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'toggleDevTools', label: 'Developer tools' }])
     },
     {
       label: 'Go',
@@ -868,6 +923,24 @@ function buildMenu() {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(tpl));
 }
+// Opens a web link in the browser. Links to Inkling's own GitHub pages open straight away; any other link asks first,
+// showing where it goes, so nothing in a project can quietly send the writer (or their words) to another site.
+async function openLink(url) {
+  url = String(url || '');
+  if (!/^https?:\/\//i.test(url) || !win) return;
+  if (!url.startsWith('https://github.com/' + REPO + '/') && url !== 'https://github.com/' + REPO) {
+    const r = await dialog.showMessageBox(win, {
+      type: 'question',
+      buttons: ['Open in browser', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      message: 'Open this link in your web browser?',
+      detail: url.length > 300 ? url.slice(0, 300) + '…' : url
+    });
+    if (r.response !== 0) return;
+  }
+  shell.openExternal(url);
+}
 function createWindow() {
   const st = settings.win || {};
   win = new BrowserWindow({
@@ -892,15 +965,15 @@ function createWindow() {
   if (st.max) win.maximize();
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
-  // Inkling never navigates away or opens windows; links (if any) go to the real browser.
+  // Inkling never navigates away or opens windows; links (if any) go to the real browser, after asking (openLink).
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) shell.openExternal(url);
+    openLink(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) {
       e.preventDefault();
-      if (/^https?:/.test(url)) shell.openExternal(url);
+      openLink(url);
     }
   });
   // Right-click: spelling suggestions plus the usual edit commands.
@@ -942,6 +1015,21 @@ function createWindow() {
   });
 }
 
+// Pictures: inkpic://p/<project id>/<picture file>, a plain file inside that project's pictures folder (fileOk).
+async function inkpic(req) {
+  try {
+    const u = new URL(req.url),
+      parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    if (u.host !== 'p' || parts.length !== 2) return new Response('Not found', { status: 404 });
+    const f = picFile(parts[0], parts[1]);
+    await fileOk(f, MAX_PIC);
+    return net.fetch(pathToFileURL(f).toString());
+  } catch (e) {
+    return new Response('Not found', { status: 404 });
+  }
+}
+// The only permissions the page may use: writing to the clipboard and going full screen.
+const PERMS_OK = new Set(['clipboard-sanitized-write', 'fullscreen']);
 if (!app.requestSingleInstanceLock())
   app.quit(); // one window, so two copies never write the same project
 else {
@@ -958,17 +1046,10 @@ else {
       try {
         ses().setSpellCheckerLanguages([settings.spell]);
       } catch (e) {}
-    protocol.handle('inkpic', req => {
-      // inkpic://p/<project id>/<picture file>
-      try {
-        const u = new URL(req.url),
-          parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-        if (u.host !== 'p' || parts.length !== 2) return new Response('Not found', { status: 404 });
-        return net.fetch(pathToFileURL(picFile(parts[0], parts[1])).toString());
-      } catch (e) {
-        return new Response('Not found', { status: 404 });
-      }
-    });
+    protocol.handle('inkpic', inkpic);
+    // Inkling needs no camera, microphone, location, notifications or the like: refuse every permission request.
+    ses().setPermissionRequestHandler((wc, perm, cb) => cb(PERMS_OK.has(perm)));
+    ses().setPermissionCheckHandler((wc, perm) => PERMS_OK.has(perm));
     buildMenu();
     createWindow();
     setupUpdates();

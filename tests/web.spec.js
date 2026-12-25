@@ -1,6 +1,6 @@
 // The app in a plain browser: saving, the save format, writing tools and exports.
 const { test, expect } = require('@playwright/test');
-const { openApp, saved, waitSaved, unzip, makeDocx } = require('./helpers');
+const { openApp, saved, waitSaved, unzip, makeDocx, zipDeflate } = require('./helpers');
 
 const OLD_PROJECT = {
   // a project saved before format 2 (no version stamps, no tombstones)
@@ -2227,6 +2227,17 @@ async function importDocx(page, name, buffer) {
   await expect(page.locator('.pj-dlg.dx')).toBeVisible();
 }
 
+test('security: a Word file that unpacks to hundreds of megabytes (a zip bomb) is refused', async ({ page }) => {
+  const errors = await openApp(page);
+  const bomb = zipDeflate({ 'word/document.xml': Buffer.alloc(210e6, 32) }); // about 200 KB packed
+  expect(bomb.length).toBeLessThan(1e6);
+  await page.click('#menuBtn');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-m="docx"]')]);
+  await chooser.setFiles({ name: 'bomb.docx', mimeType: 'application/octet-stream', buffer: bomb });
+  await expect(page.locator('#toast, .toast').last()).toContainText('far more than any book', { timeout: 15000 });
+  await expect(page.locator('.pj-dlg.dx')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
 test('import from Word: headings become chapters, parts and scenes, with italics, bold and underlining', async ({
   page
 }) => {

@@ -558,3 +558,51 @@ test('import from Word makes a new project beside the others', async () => {
   expect(errors).toEqual([]);
   await app.close();
 });
+
+test('security: the page cannot save other projects, move folders it did not choose, or read planted shortcuts', async () => {
+  const home = newHome();
+  const { app, win, errors } = await launch(home);
+  const dir = await projectsDir(app),
+    other = path.join(dir, 'other-book-x2');
+  fs.mkdirSync(path.join(other, 'pictures'), { recursive: true });
+  fs.writeFileSync(path.join(other, 'project.json'), JSON.stringify({ meta: { v: 2, title: 'Other' } }));
+  const secret = path.join(home, 'secret.png'); // a real picture, so only the shortcut check can stop it
+  fs.writeFileSync(
+    secret,
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC',
+      'base64'
+    )
+  );
+  fs.copyFileSync(secret, path.join(other, 'pictures', 'real.png'));
+  fs.symlinkSync(secret, path.join(other, 'pictures', 'planted.png')); // a co-writer syncs in a shortcut
+  const r = await win.evaluate(async () => {
+    const D = window.inklingDesktop,
+      out = {};
+    const tryIt = async (k, f) => {
+      try {
+        await f();
+        out[k] = 'allowed';
+      } catch (e) {
+        out[k] = 'refused';
+      }
+    };
+    await tryIt('save', () => D.save('other-book-x2', '{"meta":{}}', {}));
+    await tryIt('useDir', () => D.useDir('/tmp/somewhere-else', true));
+    await tryIt('picRead', () => D.picRead('other-book-x2', 'planted.png'));
+    const load = src =>
+      new Promise(done => {
+        const im = new Image();
+        im.onload = () => done('loaded');
+        im.onerror = () => done('blocked');
+        im.src = src;
+      });
+    out.inkpic = await load('inkpic://p/other-book-x2/planted.png');
+    out.real = await load('inkpic://p/other-book-x2/real.png');
+    return out;
+  });
+  expect(r).toEqual({ save: 'refused', useDir: 'refused', picRead: 'refused', inkpic: 'blocked', real: 'loaded' });
+  expect(JSON.parse(fs.readFileSync(path.join(other, 'project.json'), 'utf8')).meta.title).toBe('Other');
+  expect(errors).toEqual([]);
+  await app.close();
+});

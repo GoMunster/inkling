@@ -662,7 +662,7 @@ function paintHere() {
   document.querySelectorAll('#binder .here').forEach(x => x.remove());
   others.forEach(o => {
     if (!o.scene) return;
-    const row = document.querySelector('#binder .sc-btn[data-id="' + o.scene + '"]');
+    const row = document.querySelector('#binder .sc-btn[data-id="' + CSS.escape(o.scene) + '"]');
     if (!row) return;
     const d = document.createElement('i');
     d.className = 'here av';

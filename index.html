@@ -31714,11 +31714,34 @@ async function unzipFiles(bytes, only) {
     const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true),
       data = bytes.subarray(start, start + size);
     if (method === 0) out[name] = data;
-    else if (method === 8)
-      out[name] = new Uint8Array(
-        await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()
-      );
+    else if (method === 8) out[name] = await inflateCapped(data, UNZIP_MAX);
   }
+  return out;
+}
+// The most one file in a zip may unpack to: a Word document's text is a few MB even for a long book, so anything far
+// bigger is a "zip bomb" built to use up memory.
+const UNZIP_MAX = 200e6;
+// Unpacks deflated bytes, stopping with an error once the output passes max (the sizes a zip claims can't be trusted).
+async function inflateCapped(data, max) {
+  const rd = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),
+    parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) {
+      rd.cancel().catch(() => {});
+      throw { code: 'toobig' };
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  parts.forEach(v => {
+    out.set(v, at);
+    at += v.length;
+  });
   return out;
 }
 
@@ -32126,9 +32149,11 @@ async function openDocxImport(name, buf) {
     d = await docxRead(buf);
   } catch (e) {
     toast(
-      /\.doc$/i.test(name)
-        ? 'That is an older .doc file. Open it in Word and use Save As › Word Document (.docx), then import that.'
-        : 'That file could not be read as a Word document (.docx).',
+      e && e.code === 'toobig'
+        ? 'That file unpacks to far more than any book, so it was not opened.'
+        : /\.doc$/i.test(name)
+          ? 'That is an older .doc file. Open it in Word and use Save As › Word Document (.docx), then import that.'
+          : 'That file could not be read as a Word document (.docx).',
       { plain: true }
     );
     return;
@@ -35629,7 +35654,7 @@ function paintHere() {
   document.querySelectorAll('#binder .here').forEach(x => x.remove());
   others.forEach(o => {
     if (!o.scene) return;
-    const row = document.querySelector('#binder .sc-btn[data-id="' + o.scene + '"]');
+    const row = document.querySelector('#binder .sc-btn[data-id="' + CSS.escape(o.scene) + '"]');
     if (!row) return;
     const d = document.createElement('i');
     d.className = 'here av';

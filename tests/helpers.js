@@ -62,7 +62,7 @@ function unzip(buf) {
   return out;
 }
 
-// Writes a zip with deflated entries (as Word does) from {name: string}.
+// Writes a zip with deflated entries (as Word does) from {name: string or Buffer}.
 function zipDeflate(files) {
   const parts = [],
     cen = [];
@@ -166,4 +166,4 @@ function makeDocx(paras, { title = '' } = {}) {
   });
 }
 
-module.exports = { APP_URL, openApp, saved, waitSaved, unzip, makeDocx };
+module.exports = { APP_URL, openApp, saved, waitSaved, unzip, makeDocx, zipDeflate };

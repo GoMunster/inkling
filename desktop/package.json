@@ -91,7 +91,12 @@
       "repo": "inkling",
       "releaseType": "release"
     },
-    "executableName": "inkling"
+    "executableName": "inkling",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    }
   },
   "repository": "github:GoMunster/inkling",
   "desktopName": "inkling.desktop",
