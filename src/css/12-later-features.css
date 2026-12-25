@@ -2013,12 +2013,6 @@ kbd {
 .petsvg.pix image {
   image-rendering: pixelated;
 }
-.petsvg .pxcrack {
-  fill: #17182a;
-}
-.petsvg .pxeye {
-  fill: #fff6c2;
-}
 @media (prefers-reduced-motion: no-preference) {
   .petsvg.egg.pix .eggg {
     animation-name: eggpix;

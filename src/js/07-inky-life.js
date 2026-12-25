@@ -433,6 +433,7 @@ function lifeFeed(delta) {
   l.meter.ink = Math.min(100, l.meter.ink + (100 * delta) / Math.max(1, S.meta.goal));
   if (l.form === 'egg' && l.w >= LIFE.hatch) {
     lifeBecome(l, 'drop');
+    pixPlay(PIX_ANIMS.hatch); // with pixel art: the shell breaks and the Droplet climbs out
     paintPet(true);
     lifePaint();
     // after any achievement cheered for the same words, so the news is not covered straight away

@@ -73,6 +73,7 @@ function petSVG(m, stage, look) {
     F = FORMS[fid] || FORMS.blotling,
     A = F.art || {};
   if (fid === 'egg') return eggSVG(look, lf);
+  if (pixFor(fid)) return pixFormSVG(fid, !look.form);
   const wear = look.wear || {},
     slot = k => (wear[k] && wear[k] !== 'auto' ? wear[k] : F.st < 2 ? 'none' : 'auto');
   const rx = look.react || [],
@@ -437,6 +438,7 @@ function cheer(msg, big) {
   // Settings in Inky's room: chatty (default), quiet (only big moments pop up) or silent (speech bubble only)
   say(msg);
   bump();
+  pixPlay(PIX_ANIMS.cheer[(S.meta.pet.life || {}).form]);
   const talk = LOOK.petTalk || 'chatty';
   if (talk === 'chatty' || (talk === 'quiet' && big)) toast(msg);
   if (big && talk !== 'off' && LOOK.confetti !== false) confetti();

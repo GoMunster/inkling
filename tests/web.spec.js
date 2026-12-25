@@ -505,7 +505,9 @@ test('Inky hatches from an egg after the first 100 words', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("pixel art: the room switches Inky to the writer's pixel egg, which cracks pixel by pixel", async ({ page }) => {
+test("pixel art: the room switches Inky to the writer's pixel egg, which cracks and hatches frame by frame", async ({
+  page
+}) => {
   const errors = await openApp(page, { project: lifeProject(undefined) });
   await expect(page.locator('#petArt svg.egg:not(.pix)')).toHaveCount(1);
   await page.click('#denBtn');
@@ -516,10 +518,18 @@ test("pixel art: the room switches Inky to the writer's pixel egg, which cracks 
   await page.click('.sc-btn');
   await page.click('#ed');
   await page.keyboard.type('word '.repeat(60));
-  await expect(page.locator('#petArt svg.pix.wobble .pxcrack')).toHaveCount(1);
+  await expect(page.locator('#petArt svg.pix.wobble[data-px="egg2"]')).toHaveCount(1);
   await page.reload();
   await page.waitForSelector('#binder .sc-btn');
-  await expect(page.locator('#petArt svg.pix')).toHaveCount(1); // kept on this device
+  await expect(page.locator('#petArt svg.pix[data-px="egg2"]')).toHaveCount(1); // kept on this device
+  // the egg hatches: the shell breaks, the Droplet climbs out and settles in its pixel form
+  await page.click('.sc-btn');
+  await page.click('#ed');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' more'.repeat(45));
+  await expect(page.locator('#petArt svg.pix[data-px="drop"]')).toHaveCount(1, { timeout: 15000 });
+  await page.click('#denBtn');
+  await expect(page.locator('.lf-dex svg.pix[data-px="drop"]')).toHaveCount(1); // the collection shows it too
   expect(errors).toEqual([]);
 });
 
