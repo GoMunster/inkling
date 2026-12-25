@@ -528,6 +528,20 @@ test("pixel art: the room switches Inky to the writer's pixel egg, which cracks 
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' more'.repeat(45));
   await expect(page.locator('#petArt svg.pix[data-px="drop"]')).toHaveCount(1, { timeout: 15000 });
+  // resting, the Droplet bounces and blinks every few seconds
+  const seen = await page.evaluate(
+    () =>
+      new Promise(done => {
+        const got = new Set();
+        const mo = new MutationObserver(() => {
+          const s = document.querySelector('#petArt svg');
+          if (s) got.add(s.dataset.px);
+        });
+        mo.observe(document.querySelector('#petArt'), { childList: true, subtree: true });
+        setTimeout(() => (mo.disconnect(), done([...got])), 7000);
+      })
+  );
+  expect(seen).toContain('dropBlink');
   await page.click('#denBtn');
   await expect(page.locator('.lf-dex svg.pix[data-px="drop"]')).toHaveCount(1); // the collection shows it too
   expect(errors).toEqual([]);

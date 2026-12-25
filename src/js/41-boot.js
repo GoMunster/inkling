@@ -236,6 +236,7 @@ function init() {
     lifeTick();
     if (!document.hidden && Date.now() - ui.sayAt > 40000 && !(peekNow() || {}).mood) say(line(curMood()));
   }, 15000);
+  setInterval(pixIdle, 5000);
   renderAll();
   checkAch(true);
   greet();
