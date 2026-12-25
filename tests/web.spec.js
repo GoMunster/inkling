@@ -249,6 +249,53 @@ test('the sharing guide opens from the menu, and says sharing needs the desktop 
   expect(errors).toEqual([]);
 });
 
+test('security: a crafted project cannot run script through ids, pollute objects or stop the app opening', async ({
+  page
+}) => {
+  const bad = n => 'x"><img src=x onerror="window.__pw=' + n + '">';
+  const proj = {
+    meta: {
+      v: 2,
+      title: 'Crafted',
+      chapters: [
+        { id: bad(1), title: 'One', open: true, scenes: [bad(2), 's2'] },
+        { id: 'c2', title: 'Two', open: true, scenes: ['s3'] }
+      ],
+      scenes: {
+        [bad(2)]: { title: 'Bad' },
+        s2: { title: 'Fine scene' },
+        s3: { title: 'Third' },
+        __proto__: { title: 'Polluted' }
+      },
+      ents: {
+        [bad(3)]: { id: bad(3), type: 'char', name: 'Evil' },
+        e2: { id: 'e2', type: 'char', name: 12345, aliases: [{}, 'Al'] }
+      },
+      tls: [{ id: bad(4), name: 'Bad timeline' }],
+      gone: { ['k"><b>']: Date.now() }
+    },
+    sc: { s2: { text: 'Hello there.' }, [bad(5)]: { text: 'x' } },
+    en: { e2: { fields: {} } },
+    tl: {
+      [bad(4)]: { lanes: [{ id: bad(6), name: 'Lane' }], cards: { [bad(7)]: { lane: bad(6), title: 'Card', at: 0 } } }
+    }
+  };
+  // __proto__ in an object literal sets the prototype; put it in as a real key, the way JSON.parse would
+  const raw = JSON.parse(
+    JSON.stringify(proj).replace('"s3":{"title":"Third"}', '"s3":{"title":"Third"},"__proto__":{"title":"Polluted"}')
+  );
+  const errors = await openApp(page, { project: raw });
+  await expect(page.locator('#binder')).toContainText('Fine scene');
+  await expect(page.locator('#binder')).toContainText('12345');
+  await page.click('[data-a="tl"], #binder [data-k="tl"]').catch(() => {});
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => [window.__pw, {}.title, {}.text])).toEqual([undefined, undefined, undefined]);
+  expect(await page.locator('img[src="x"]').count()).toBe(0);
+  const saved = await waitSaved(page, p => p.meta.saved > 0 && p.meta.scenes.s2);
+  expect(Object.keys(saved.meta.scenes).filter(k => !/^[A-Za-z0-9_-]+$/.test(k))).toEqual([]);
+  expect(Object.keys(saved.meta.ents).every(k => /^[A-Za-z0-9_-]+$/.test(k))).toBe(true);
+  expect(errors).toEqual([]);
+});
 test('Inky earns things and notices new characters; the wardrobe waits for pixel art', async ({ page }) => {
   const errors = await openApp(page);
   await page.fill('#goalIn', '50');

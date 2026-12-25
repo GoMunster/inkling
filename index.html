@@ -8971,10 +8971,65 @@ function blankProject() {
     en: {}
   };
 }
-// Checks and repairs a project as it is loaded, whatever its source: upgrades old formats, fills in defaults, keeps
-// only valid values and links, and collects change stamps. Returns a project the rest of the app can trust.
+// What a record id may look like: uid() makes letters, digits and _ only. Ids end up inside HTML attributes and CSS
+// selectors, so anything else in one (a quote, <, a space) is treated as an attack and dropped.
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// Properties that hold an id or a reference to one (strings only: an outline item's done is a boolean, a thread's
+// done is a scene id).
+const ID_KEYS = new Set([
+  'id',
+  'scene',
+  'ent',
+  'pov',
+  'place',
+  'lane',
+  'of',
+  'pay',
+  'sc',
+  'kind',
+  'a',
+  'b',
+  'def',
+  'ptype',
+  'done'
+]);
+// Lists of ids.
+const ID_LISTS = new Set(['scenes', 'threads']);
+// Properties that must be text: a number becomes text, anything else that isn't text is emptied.
+const TEXT_KEYS = new Set(['name', 'title', 'aliases', 'tag', 'text', 'synopsis', 'notes', 'note', 'label', 'body']);
+// Characters never allowed in a map key (they could break out of an HTML attribute), and keys that would reach
+// Object.prototype.
+const BAD_KEY = /[<>"`\\\u0000-\u001f]/,
+  PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// Cleans a project (or any part of it) from outside before normalize() reads it: removes prototype keys and unsafe
+// map keys everywhere, keeps only valid ids (an invalid record id gets a fresh one, an invalid reference is emptied),
+// keeps id-keyed maps (each kind of record, meta.scenes, meta.ents, a timeline's cards) to valid ids, and makes names
+// and titles text. A shared project, a backup or a Series source can all be crafted by someone else.
+function cleanProject(x, key, idMap) {
+  if (Array.isArray(x)) {
+    const out = x.map(v => cleanProject(v, key));
+    if (ID_LISTS.has(key)) return out.filter(v => typeof v !== 'string' || ID_RE.test(v));
+    return key === 'aliases' ? out.map(v => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')) : out;
+  }
+  if (!x || typeof x !== 'object') return x;
+  const out = {};
+  Object.keys(x).forEach(k => {
+    if (PROTO_KEYS.has(k) || BAD_KEY.test(k) || (idMap && !ID_RE.test(k))) return;
+    let v = x[k];
+    if (ID_KEYS.has(k) && typeof v === 'string' && v && !ID_RE.test(v)) v = k === 'id' ? uid('x') : '';
+    else if (TEXT_KEYS.has(k) && v != null && typeof v !== 'string' && !Array.isArray(v) && typeof v !== 'boolean')
+      v = typeof v === 'number' ? String(v) : '';
+    out[k] = cleanProject(v, k, ID_MAPS.has(k));
+  });
+  return out;
+}
+// Maps whose keys are record ids.
+const ID_MAPS = new Set(['scenes', 'ents', 'cards', 'sc', 'en', 'tl', 'ch', 'nt', 'ol', 'rm', 'ft', 'ss', 'sn', 'tr']);
+// Checks and repairs a project as it is loaded, whatever its source: cleans it (cleanProject), upgrades old formats,
+// fills in defaults, keeps only valid values and links, and collects change stamps. Returns a project the rest of the
+// app can trust.
 function normalize(o) {
-  o = JSON.parse(JSON.stringify(o));
+  o = cleanProject(JSON.parse(JSON.stringify(o)));
   o.meta = o.meta || {};
   o = migrate(o);
   const stamps = {};
