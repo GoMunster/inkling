@@ -4,7 +4,7 @@
  * Each sprite is a PNG (as a data URL) on a 64x64 canvas, all standing on the same ground line, drawn into the pet's
  * 160x160 space at 2.5x with image-rendering: pixelated. Forms that have no pixel art yet keep the classic drawing
  * (pixFor). The egg shows the frame for its crack stage and rocks one art pixel at a time; animations (the hatching,
- * a cheer, the idle bounce) swap whole frames on a timer (pixPlay), skipped when the computer asks for reduced motion.
+ * a cheer, the idle breathing) swap whole frames on a timer (pixPlay), skipped when the computer asks for reduced motion.
  */
 // Every frame, by name.
 const PIX_IMG = {
@@ -33,7 +33,7 @@ const PIX_IMG = {
 // The resting frame of each form that has pixel art (the egg picks its frame by crack stage).
 const PIXEL = { egg: 'egg0', drop: 'drop' };
 // Animations: frames with how long each shows (ms). hatch plays when the egg hatches; cheer[form] when Inky cheers;
-// idle[form] every few seconds while Inky rests (pixIdle).
+// idle[form] over and over while Inky rests (pixIdle): the Droplet breathes, about once every 3 seconds.
 const PIX_ANIMS = {
   hatch: [
     ['egg0', 180],
@@ -50,11 +50,12 @@ const PIX_ANIMS = {
   ],
   idle: {
     drop: [
-      ['dropUp', 120],
-      ['dropSquash', 120],
-      ['dropBlink', 120],
-      ['dropBlinkUp', 120],
-      ['dropBlinkSquash', 120],
+      ['drop', 1400],
+      ['dropUp', 350],
+      ['dropSquash', 350],
+      ['dropBlink', 350],
+      ['dropBlinkUp', 350],
+      ['dropBlinkSquash', 350],
       ['drop', 0]
     ]
   },
@@ -115,7 +116,7 @@ function pixPlay(frames) {
   };
   step();
 }
-// Every few seconds (from boot), plays the live Inky's idle animation, if its form has one and nothing else is playing.
+// Twice a second (from boot): starts the live Inky's idle animation again when its form has one and nothing is playing.
 function pixIdle() {
   const f = ui.pxDemo ? 'drop' : ((S && S.meta.pet.life) || {}).form;
   if (ui.pxAnim || document.hidden || !pixFor(f)) return;

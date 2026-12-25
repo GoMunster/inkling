@@ -545,7 +545,7 @@ test("pixel art: the room switches Inky to the writer's pixel egg, which cracks 
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' more'.repeat(45));
   await expect(page.locator('#petArt svg.pix[data-px="drop"]')).toHaveCount(1, { timeout: 15000 });
-  // resting, the Droplet bounces and blinks every few seconds
+  // resting, the Droplet breathes and blinks
   const seen = await page.evaluate(
     () =>
       new Promise(done => {
