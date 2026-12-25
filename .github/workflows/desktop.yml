@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, macos-latest, ubuntu-24.04] # a Linux build on 24.04 also runs on older systems
     runs-on: ${{ matrix.os }}
     defaults:
       run:
