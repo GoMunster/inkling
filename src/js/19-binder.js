@@ -45,6 +45,7 @@ function renderBinder() {
   renderBinder0();
   paintBinderSel();
   if (ui.others && ui.others.length) paintHere();
+  paintPins();
 }
 // Highlights the open scene, page or document in the binder. Kept apart from renderBinder0 so that opening something
 // only moves the highlight instead of rebuilding thousands of elements on a long book.
@@ -60,6 +61,7 @@ function paintBinderSel() {
         (el.querySelector('.e-btn[data-a="open-' + (v.k === 'ent' ? 'e' : v.k) + '"][data-id="' + v.id + '"]') || {})
           .parentElement;
   if (row) row.classList.add('on');
+  paintPins();
 }
 // What each binder section is for, said once in the section while it is empty.
 const SEC_EMPTY = {

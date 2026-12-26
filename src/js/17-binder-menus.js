@@ -250,6 +250,7 @@ function binderMenu(e) {
       [
         ['Open', () => go({ k: 'scene', id })],
         ['Open side by side', () => splitOpen({ k: 'scene', id })],
+        pinMenuItem('scene', id),
         '-',
         [
           'Rename',
@@ -315,6 +316,7 @@ function binderMenu(e) {
           }
         ],
         ['Add a scene', () => addScene(id, true)],
+        pinMenuItem('ch', id),
         '-',
         [
           'Rename',
@@ -362,6 +364,7 @@ function binderMenu(e) {
         [
           ['Open', () => go({ k: 'ent', id })],
           ['Open side by side', () => splitOpen({ k: 'ent', id })],
+          pinMenuItem('ent', id),
           '-',
           [
             'Rename',
@@ -401,6 +404,7 @@ function binderMenu(e) {
         [['Open', () => go({ k, id })]].concat(
           SPLIT_KINDS.includes(k) ? [['Open side by side', () => splitOpen({ k, id })]] : [],
           [
+            pinMenuItem(k, id),
             '-',
             [
               'Rename',

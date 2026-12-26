@@ -81,7 +81,7 @@ function normLayout(x) {
   ids.forEach(k => {
     if (!order.includes(k)) order.push(k);
   });
-  return { hide, order };
+  return { hide, order, pins: normPins(x.pins) };
 }
 // Whether a part of the screen is hidden.
 const loHidden = k => !!(S && S.meta.layout && S.meta.layout.hide[k]);

@@ -2036,3 +2036,90 @@ kbd {
     transform: translateX(0);
   }
 }
+
+/* Pinned items in the top bar (#pinBar, paintPins) */
+.pins {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.pins[hidden] {
+  display: none;
+}
+.pins::-webkit-scrollbar {
+  display: none;
+}
+.pin {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 7px;
+  border: 1px solid transparent;
+}
+.pin:hover {
+  background: var(--panel2);
+}
+.pin.on {
+  border-color: var(--line);
+  background: var(--panel);
+}
+.pin-b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 170px;
+  padding: 4px 4px 4px 9px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pin-b span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin-b svg {
+  flex: none;
+  color: var(--muted);
+}
+.pin-x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.pin:hover .pin-x,
+.pin-x:focus-visible {
+  opacity: 1;
+}
+.pin-x:hover {
+  color: var(--danger);
+}
+@media (hover: none) {
+  .pin-x {
+    opacity: 1;
+  }
+}
+@media (max-width: 720px) {
+  .pins {
+    display: none;
+  }
+}

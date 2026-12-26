@@ -606,3 +606,168 @@ function goFwd() {
   while (v && !viewValid(v)) v = ui.fwd.pop();
   if (v) go(v, { fwd: true });
 }
+
+/* ---------- pinned to the top bar ---------- */
+// The writer's favourite binder items as chips in the top bar (#pinBar), beside the title, so they are one click away
+// without scrolling the binder. Kept per writer in meta.layout.pins as [kind, id] pairs (normPins); pinned and unpinned
+// from the binder's right-click menu (pinToggle), unpinned or reordered from a chip's own right-click menu or its ×.
+const PIN_MAX = 10,
+  PIN_KINDS = ['scene', 'ch', 'ent', 'tl', 'ol', 'nt', 'rm', 'ft'];
+// Checks a saved list of pins: known kinds, safe ids, no repeats, at most PIN_MAX.
+function normPins(a) {
+  const out = [];
+  (Array.isArray(a) ? a : []).forEach(p => {
+    if (!Array.isArray(p) || !PIN_KINDS.includes(p[0]) || !ID_RE.test(String(p[1]))) return;
+    if (out.length < PIN_MAX && !out.some(q => q[0] === p[0] && q[1] === String(p[1]))) out.push([p[0], String(p[1])]);
+  });
+  return out;
+}
+// The pins list of this writer (an empty list before the project is loaded).
+const pinList = () => (S && S.meta.layout ? S.meta.layout.pins || (S.meta.layout.pins = []) : []);
+// Whether an item is pinned.
+const isPinned = (k, id) => pinList().some(p => p[0] === k && p[1] === id);
+// What a pin shows and opens: {name, icon, view} for an item that still exists, or null (deleted, maybe in the Trash).
+function pinInfo(k, id) {
+  const m = S.meta;
+  if (k === 'scene')
+    return m.scenes[id]
+      ? { name: m.scenes[id].title || 'Untitled scene', icon: ico('pen', 13), view: { k, id } }
+      : null;
+  if (k === 'ch') {
+    const c = m.chapters.find(z => z.id === id);
+    return c ? { name: c.title || 'Untitled chapter', icon: ico('card', 13), view: { k: 'cork', ch: id } } : null;
+  }
+  if (k === 'ent') {
+    const e = m.ents[id];
+    return e ? { name: e.name || 'Untitled', icon: '<i class="pip t-' + e.type + '"></i>', view: { k, id } } : null;
+  }
+  const x = (m[k + 's'] || []).find(z => z.id === id);
+  if (!x) return null;
+  const icon =
+    k === 'nt'
+      ? x.kind === 'board'
+        ? 'bulb'
+        : x.kind === 'map'
+          ? 'map'
+          : 'note'
+      : { tl: 'time', ol: 'list', rm: 'web', ft: 'tree' }[k];
+  return { name: x.name || 'Untitled', icon: ico(icon, 13), view: { k, id } };
+}
+// Opens a pinned item (a chapter opens on the corkboard).
+function pinOpen(k, id) {
+  const i = pinInfo(k, id);
+  if (!i) return;
+  if (i.view.k === 'cork') {
+    ui.cork = id;
+    go({ k: 'cork' });
+  } else go(i.view);
+}
+// Pins or unpins an item.
+function pinToggle(k, id) {
+  const l = pinList(),
+    at = l.findIndex(p => p[0] === k && p[1] === id);
+  if (at >= 0) l.splice(at, 1);
+  else {
+    if (l.length >= PIN_MAX) {
+      toast('The top bar holds ' + PIN_MAX + ' pins. Unpin one first (right-click it).', { plain: true });
+      return;
+    }
+    l.push([k, id]);
+  }
+  dirty('meta');
+  paintPins();
+}
+// Moves a pin one place left (-1) or right (+1).
+function pinMove(k, id, d) {
+  const l = pinList(),
+    i = l.findIndex(p => p[0] === k && p[1] === id),
+    j = i + d;
+  if (i < 0 || j < 0 || j >= l.length) return;
+  [l[i], l[j]] = [l[j], l[i]];
+  dirty('meta');
+  paintPins();
+}
+// The "Pin to top bar" / "Unpin from top bar" line for a right-click menu.
+const pinMenuItem = (k, id) => [isPinned(k, id) ? 'Unpin from top bar' : 'Pin to top bar', () => pinToggle(k, id)];
+// Draws the pinned chips, highlighting the one that is open. Pins whose item was deleted are skipped (kept, so a
+// restore from the Trash brings the pin back).
+function paintPins() {
+  const bar = $('#pinBar');
+  if (!bar || !S) return;
+  const v = ui.view || {},
+    l = pinList(),
+    h = l
+      .map(p => {
+        const i = pinInfo(p[0], p[1]);
+        if (!i) return '';
+        const on = i.view.k === 'cork' ? v.k === 'cork' && ui.cork === p[1] : v.k === i.view.k && v.id === p[1];
+        return (
+          '<span class="pin' +
+          (on ? ' on' : '') +
+          '"><button class="pin-b" data-pk="' +
+          p[0] +
+          '" data-pid="' +
+          p[1] +
+          '" title="' +
+          esc(i.name) +
+          ' (right-click for more)"' +
+          (on ? ' aria-current="page"' : '') +
+          '>' +
+          i.icon +
+          '<span>' +
+          esc(i.name) +
+          '</span></button><button class="pin-x" data-pk="' +
+          p[0] +
+          '" data-pid="' +
+          p[1] +
+          '" aria-label="Unpin ' +
+          esc(i.name) +
+          '" title="Unpin">' +
+          ico('x', 11) +
+          '</button></span>'
+        );
+      })
+      .join('');
+  if (bar.dataset.h !== h) {
+    bar.innerHTML = h;
+    bar.dataset.h = h;
+  }
+  bar.hidden = !h;
+}
+// Clicks and right-clicks on the pinned chips.
+function bindPins() {
+  const bar = $('#pinBar');
+  if (!bar) return;
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('[data-pk]');
+    if (!b) return;
+    const k = b.dataset.pk,
+      id = b.dataset.pid;
+    if (b.classList.contains('pin-x')) pinToggle(k, id);
+    else if (e.altKey && SPLIT_KINDS.includes(k)) splitOpen({ k, id });
+    else pinOpen(k, id);
+  });
+  bar.addEventListener('contextmenu', e => {
+    const b = e.target.closest('[data-pk]');
+    if (!b) return;
+    e.preventDefault();
+    const k = b.dataset.pk,
+      id = b.dataset.pid,
+      i = pinInfo(k, id),
+      l = pinList(),
+      at = l.findIndex(p => p[0] === k && p[1] === id);
+    if (!i) return;
+    ctxMenu(
+      e.clientX,
+      e.clientY,
+      [['Open', () => pinOpen(k, id)]].concat(
+        SPLIT_KINDS.includes(k) ? [['Open side by side', () => splitOpen({ k, id })]] : [],
+        ['-'],
+        at > 0 ? [['Move left', () => pinMove(k, id, -1)]] : [],
+        at < l.length - 1 ? [['Move right', () => pinMove(k, id, 1)]] : [],
+        [['Unpin from top bar', () => pinToggle(k, id)]]
+      ),
+      i.name
+    );
+  });
+}

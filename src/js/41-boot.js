@@ -85,6 +85,7 @@ function init() {
   bindBinder();
   bindMenu();
   bindSizers();
+  bindPins();
   applySides();
   bindSplit();
   $('#main').addEventListener('click', e => {

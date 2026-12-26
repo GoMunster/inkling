@@ -2584,3 +2584,50 @@ test('split a scene at the cursor, merge it back with the next one, and undo bot
   expect(p.sc.s1.synopsis).toBe('The arrival.');
   expect(errors).toEqual([]);
 });
+
+test('pin binder items to the top bar, open them from there, reorder and unpin', async ({ page }) => {
+  const errors = await openApp(page);
+  await expect(page.locator('#pinBar')).toBeHidden();
+  const sid = await page.locator('.sc-btn >> nth=1').getAttribute('data-id');
+  const sTitle = (await page.locator('.sc-btn').nth(1).locator('.t').textContent()).trim();
+  // pin a scene and a character from the binder's right-click menu
+  await page.click('.sc-btn[data-id="' + sid + '"]', { button: 'right' });
+  await page.click('.ctx button:has-text("Pin to top bar")');
+  const ent = page.locator('.e-btn[data-a="open-e"]').first();
+  const eid = await ent.getAttribute('data-id');
+  const eName = (await ent.locator('.t').textContent()).trim();
+  await ent.click({ button: 'right' });
+  await page.click('.ctx button:has-text("Pin to top bar")');
+  await expect(page.locator('#pinBar .pin-b')).toHaveText([sTitle, eName]);
+  // the binder menu now offers to unpin
+  await ent.click({ button: 'right' });
+  await expect(page.locator('.ctx button:has-text("Unpin from top bar")')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // a pin opens its item and is highlighted while it is open
+  await page.click('#pinBar .pin-b[data-pk="ent"]');
+  await expect(page.locator('#pinBar .pin.on .pin-b')).toHaveAttribute('data-pid', eid);
+  await page.click('#pinBar .pin-b[data-pk="scene"]');
+  await expect(page.locator('#ed')).toBeVisible();
+  await expect(page.locator('#pinBar .pin.on .pin-b')).toHaveAttribute('data-pid', sid);
+  // reorder from the chip's own menu
+  await page.click('#pinBar .pin-b[data-pk="ent"]', { button: 'right' });
+  await page.click('.ctx button:has-text("Move left")');
+  await expect(page.locator('#pinBar .pin-b')).toHaveText([eName, sTitle]);
+  // pins are kept with the project (per writer) and come back after a reload
+  let p = await waitSaved(page, p => (p.meta.layout.pins || []).length === 2 && p.meta.layout.pins[0][0] === 'ent');
+  expect(p.meta.layout.pins).toEqual([
+    ['ent', eid],
+    ['scene', sid]
+  ]);
+  await page.reload();
+  await expect(page.locator('#pinBar .pin-b')).toHaveText([eName, sTitle]);
+  // unpin with the ×, and from the chip's menu
+  await page.hover('#pinBar .pin:has([data-pk="scene"])');
+  await page.click('#pinBar .pin-x[data-pk="scene"]');
+  await expect(page.locator('#pinBar .pin-b')).toHaveText([eName]);
+  await page.click('#pinBar .pin-b[data-pk="ent"]', { button: 'right' });
+  await page.click('.ctx button:has-text("Unpin from top bar")');
+  await expect(page.locator('#pinBar')).toBeHidden();
+  p = await waitSaved(page, p => (p.meta.layout.pins || []).length === 0);
+  expect(errors).toEqual([]);
+});

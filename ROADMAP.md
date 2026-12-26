@@ -110,6 +110,7 @@ The full plan, KDP requirements and best practices are in [PUBLISHING-PLAN.md](P
 
 ## Customising your setup
 
+- [x] Pin binder items to the top bar (right-click › Pin to top bar; unpin from the chip or the binder)
 - [ ] Workspaces (Drafting, Planning, Editing) switched in one click
 - [ ] More themes: sepia, dim night, high contrast
 - [ ] Your own accent, page and desk colours; paper texture or lined paper
