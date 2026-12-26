@@ -179,9 +179,11 @@ test('two writers share one project through a synced folder', async () => {
 
   // a deletion reaches the other computer
   const ent = await B.win.locator('[data-a="open-e"]').last().getAttribute('data-id');
-  // delete asks "Delete?" first: wait for that before confirming
-  await B.win.click('[data-a="dele"][data-id="' + ent + '"]', { force: true });
-  await B.win.click('[data-a="dele"][data-id="' + ent + '"].on', { force: true });
+  // delete asks "Delete?" first: wait for that before confirming (no force: the button grows into "Delete?", so
+  // Playwright must wait until it stops moving)
+  await B.win.click('[data-a="dele"][data-id="' + ent + '"]');
+  await B.win.click('[data-a="dele"][data-id="' + ent + '"].on');
+  await expect(B.win.locator('[data-a="open-e"][data-id="' + ent + '"]')).toHaveCount(0);
   expect(
     await syncUntil(
       A.app,

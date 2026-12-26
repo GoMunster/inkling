@@ -42,8 +42,10 @@ test('saves format 2 with change stamps, and leaves a marker for deleted records
   expect(sc._m).toBeGreaterThan(0);
   expect(typeof sc._dev).toBe('string');
   const id = await page.locator('.sc-btn >> nth=1').getAttribute('data-id');
-  await page.click('[data-a="delsc"][data-id="' + id + '"]', { force: true });
-  await page.click('[data-a="delsc"][data-id="' + id + '"].on', { force: true }); // after it asks "Delete?"
+  // no force: the button grows into "Delete?", so Playwright must wait until it stops moving before each click
+  await page.click('[data-a="delsc"][data-id="' + id + '"]');
+  await page.click('[data-a="delsc"][data-id="' + id + '"].on'); // after it asks "Delete?"
+  await expect(page.locator('.sc-btn[data-id="' + id + '"]')).toHaveCount(0);
   const after = await waitSaved(page, p => !p.sc[id]);
   expect(after.meta.gone['sc_' + id]).toBeGreaterThan(0);
 });
